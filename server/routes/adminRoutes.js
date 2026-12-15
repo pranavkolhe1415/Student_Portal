@@ -5,6 +5,7 @@ const {
   createUser,
   updateUser,
   toggleUserActive,
+  deleteUser,
   bulkUploadCsv,
   mapMentorToStudents,
 } = require('../controllers/adminController');
@@ -20,6 +21,7 @@ router.get('/users', listUsers);
 router.post('/users', createUser);
 router.put('/users/:id', updateUser);
 router.patch('/users/:id/toggle-active', toggleUserActive);
+router.delete('/users/:id', deleteUser);
 router.post('/users/bulk-csv', upload.single('file'), bulkUploadCsv);
 router.post('/mentor-mapping', mapMentorToStudents);
 

@@ -15,6 +15,7 @@ import {
   GraduationCap,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import { api } from '../../services/api';
 import { NotificationDrawer } from './NotificationDrawer';
 
@@ -47,6 +48,7 @@ function getInitials(name = '') {
 
 export function AppShell({ children }) {
   const { user, logout } = useAuth();
+  const { addToast } = useToast();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -71,13 +73,22 @@ export function AppShell({ children }) {
   }, [fetchNotifications]);
 
   async function handleMarkRead(id) {
-    await api.patch(`/notifications/${id}/read`);
-    fetchNotifications();
+    try {
+      await api.patch(`/notifications/${id}/read`);
+      fetchNotifications();
+    } catch (err) {
+      addToast(err?.message || 'Failed to mark notification read.', 'error');
+    }
   }
 
   async function handleMarkAllRead() {
-    await api.patch('/notifications/read-all');
-    fetchNotifications();
+    try {
+      await api.patch('/notifications/read-all');
+      fetchNotifications();
+      addToast('All notifications marked as read.', 'success');
+    } catch (err) {
+      addToast(err?.message || 'Failed to mark notifications read.', 'error');
+    }
   }
 
   const visibleLinks = NAV_ITEMS.filter((item) => Boolean(user?.role) && item.roles.includes(user.role));

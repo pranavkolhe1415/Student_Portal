@@ -35,10 +35,10 @@ export function SubmissionsPage() {
         api.get('/tasks'),
         api.get('/groups'),
       ]);
-      setSubmissions(sRes.submissions || []);
-      setStats(sRes.stats || { totalCount: 0, submittedCount: 0, evaluatedCount: 0, pendingCount: 0, ratioPercent: 0 });
-      setTasks((tRes.tasks || []).filter((t) => ['Active', 'Approved'].includes(t.proposalStatus)));
-      setGroups((gRes.groups || []).filter((g) => g.status === 'Verified'));
+      setSubmissions(Array.isArray(sRes?.submissions) ? sRes.submissions : []);
+      setStats(sRes?.stats ?? { totalCount: 0, submittedCount: 0, evaluatedCount: 0, pendingCount: 0, ratioPercent: 0 });
+      setTasks((Array.isArray(tRes?.tasks) ? tRes.tasks : []).filter((t) => ['Active', 'Approved'].includes(t?.proposalStatus)));
+      setGroups((Array.isArray(gRes?.groups) ? gRes.groups : []).filter((g) => g?.status === 'Verified'));
     } catch (err) {
       addToast(err.message, 'error');
     } finally {
@@ -158,8 +158,8 @@ export function SubmissionsPage() {
 
                   return (
                     <tr key={sub._id}>
-                      <td>
-                        <div style={{ fontWeight: 700 }}>{sub.task?.title || 'Task'}</div>
+                      <td style={{ maxWidth: 210 }}>
+                        <div style={{ fontWeight: 700, lineHeight: 1.35 }}>{sub.task?.title || 'Task'}</div>
                         <div className="tabular-nums" style={{ fontSize: 12, color: isPastDeadline && noFiles ? 'var(--rose-text)' : 'var(--text-muted)' }}>
                           {sub.task?.mode} • Due {sub.task?.deadline ? new Date(sub.task.deadline).toLocaleDateString() : '—'}
                           {isPastDeadline && noFiles ? ' (Past Deadline)' : ''}
@@ -199,8 +199,20 @@ export function SubmissionsPage() {
                             </span>
                             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                               {(latestVer.files || []).map((f, idx) => (
-                                <a key={idx} href={f.url} target="_blank" rel="noreferrer" className="btn btn--secondary btn--sm">
-                                  <FileText size={12} /> {f.originalName} <Download size={11} />
+                                <a
+                                  key={idx}
+                                  href={f.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="btn btn--secondary btn--sm"
+                                  style={{ maxWidth: 145, overflow: 'hidden' }}
+                                  title={f.originalName}
+                                >
+                                  <FileText size={12} style={{ flexShrink: 0 }} />
+                                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                    {f.originalName}
+                                  </span>
+                                  <Download size={11} style={{ flexShrink: 0 }} />
                                 </a>
                               ))}
                             </div>
@@ -233,15 +245,18 @@ export function SubmissionsPage() {
                         {isStaffOrAdmin ? (
                           <button type="button" className="btn btn--primary btn--sm" onClick={() => setEvalTarget(sub)}>
                             {noFiles ? <Lock size={13} /> : <Award size={13} />}
-                            <span>{noFiles ? 'Reason-Lock Grade' : 'Evaluate'}</span>
+                            <span>{noFiles ? 'Reason-Lock' : 'Evaluate'}</span>
                           </button>
                         ) : (
                           <button
                             type="button"
                             className="btn btn--secondary btn--sm"
-                            onClick={() => setUploadTask(tasks.find((t) => t._id === sub.task?._id) || sub.task)}
+                            onClick={() => {
+                              const resolved = tasks.find((t) => t?._id === sub?.task?._id) ?? sub?.task;
+                              if (resolved) setUploadTask(resolved);
+                            }}
                           >
-                            <UploadCloud size={13} /> {latestVer ? 'Upload New Version' : 'Upload Deliverable'}
+                            <UploadCloud size={13} /> {latestVer ? 'New Version' : 'Upload'}
                           </button>
                         )}
                       </td>

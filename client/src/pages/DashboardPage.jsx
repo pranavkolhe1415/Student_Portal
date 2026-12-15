@@ -86,11 +86,11 @@ export function DashboardPage() {
         duration: 0.45,
         stagger: 0.06,
         ease: 'power2.out',
-        clearProps: 'transform',
+        clearProps: 'opacity,transform',
       });
     }, rootRef);
     return () => ctx.revert();
-  }, [loading, overview]);
+  }, [loading]);
 
   const safeGroups = Array.isArray(groups) ? groups : [];
   const safeTasks = Array.isArray(tasks) ? tasks : [];

@@ -19,6 +19,14 @@ import { DragDropUpload } from '../components/common/DragDropUpload';
 import { SubmissionModal } from '../components/workspace/SubmissionModal';
 import { EmptyState } from '../components/common/EmptyState';
 
+function toDateInput(value, fallbackDays = 14) {
+  const d = value ? new Date(value) : new Date(Date.now() + fallbackDays * 86400000);
+  if (Number.isNaN(d.getTime())) {
+    return new Date(Date.now() + fallbackDays * 86400000).toISOString().slice(0, 10);
+  }
+  return d.toISOString().slice(0, 10);
+}
+
 export function TasksPage() {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -66,10 +74,10 @@ export function TasksPage() {
         api.get('/auth/directory?role=Student'),
         api.get('/auth/directory?role=Staff'),
       ]);
-      setTasks(tRes.tasks || []);
-      setGroups(gRes.groups || []);
-      setStudents(sRes.users || []);
-      setStaffList(fRes.users || []);
+      setTasks(Array.isArray(tRes?.tasks) ? tRes.tasks : []);
+      setGroups(Array.isArray(gRes?.groups) ? gRes.groups : []);
+      setStudents(Array.isArray(sRes?.users) ? sRes.users : []);
+      setStaffList(Array.isArray(fRes?.users) ? fRes.users : []);
     } catch (err) {
       addToast(err.message, 'error');
     } finally {
@@ -81,12 +89,16 @@ export function TasksPage() {
     loadData();
   }, [loadData]);
 
-  const verifiedGroups = groups.filter((g) => g.status === 'Verified');
+  const safeTasks = Array.isArray(tasks) ? tasks : [];
+  const safeGroups = Array.isArray(groups) ? groups : [];
+  const safeStudents = Array.isArray(students) ? students : [];
+  const safeStaffList = Array.isArray(staffList) ? staffList : [];
+  const verifiedGroups = safeGroups.filter((g) => g?.status === 'Verified');
 
-  const filteredTasks = tasks.filter((t) => {
+  const filteredTasks = safeTasks.filter((t) => {
     if (pathTab === 'All') return true;
-    if (pathTab === 'Pending Review') return t.proposalStatus === 'Pending Review';
-    return t.pathType === pathTab;
+    if (pathTab === 'Pending Review') return t?.proposalStatus === 'Pending Review';
+    return t?.pathType === pathTab;
   });
 
   function openCreate() {
@@ -119,8 +131,8 @@ export function TasksPage() {
       assignedStaff: task.assignedStaff?._id || '',
       assignedStudents: (task.assignedStudents || []).map((s) => s._id),
       assignedGroups: (task.assignedGroups || []).map((g) => g._id),
-      deadline: task.deadline ? new Date(task.deadline).toISOString().slice(0, 10) : '',
-      maxMarks: task.maxMarks || 100,
+      deadline: toDateInput(task?.deadline),
+      maxMarks: task?.maxMarks ?? 100,
     });
     setCreateOpen(true);
   }
@@ -347,8 +359,8 @@ export function TasksPage() {
                         onClick={() => {
                           setReviewTask(task);
                           setReviewFeedback(task.reviewFeedback || '');
-                          setReviewDeadline(new Date(task.deadline).toISOString().slice(0, 10));
-                          setReviewMaxMarks(task.maxMarks || 100);
+                          setReviewDeadline(toDateInput(task?.deadline));
+                          setReviewMaxMarks(task?.maxMarks ?? 100);
                         }}
                       >
                         Review Proposal
@@ -458,7 +470,7 @@ export function TasksPage() {
                 onChange={(e) => setForm({ ...form, assignedStaff: e.target.value })}
               >
                 <option value="">Auto-route to Department Staff</option>
-                {staffList.map((s) => (
+                {safeStaffList.map((s) => (
                   <option key={s._id} value={s._id}>
                     {s.name} ({s.department})
                   </option>
@@ -510,7 +522,7 @@ export function TasksPage() {
             <div className="form-field form-field--full">
               <label className="form-label">Assign to Students ({form.assignedStudents.length} selected)</label>
               <div style={{ maxHeight: 130, overflowY: 'auto', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {students.map((s) => (
+                {safeStudents.map((s) => (
                   <button
                     key={s._id}
                     type="button"

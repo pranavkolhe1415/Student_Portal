@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { UploadCloud } from 'lucide-react';
 import { AnimatedModal } from '../common/AnimatedModal';
 import { DragDropUpload } from '../common/DragDropUpload';
@@ -13,10 +13,21 @@ export function SubmissionModal({ open, onClose, task, groups = [], onUploaded }
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
 
+  useEffect(() => {
+    if (open) {
+      setFiles([]);
+      setNotes('');
+      setSelectedGroupId('');
+      setProgress(0);
+    }
+  }, [open, task?._id]);
+
   if (!task) return null;
 
-  const assignedMyGroups = groups.filter((g) =>
-    (task.assignedGroups || []).some((ag) => (ag._id || ag) === g._id)
+  const safeGroups = Array.isArray(groups) ? groups : [];
+  const taskGroups = Array.isArray(task?.assignedGroups) ? task.assignedGroups : [];
+  const assignedMyGroups = safeGroups.filter((g) =>
+    taskGroups.some((ag) => (ag?._id ?? ag) === g?._id)
   );
 
   async function handleUpload(e) {

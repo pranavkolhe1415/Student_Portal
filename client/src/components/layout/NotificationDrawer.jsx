@@ -2,12 +2,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Bell, CheckCheck, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
-export function NotificationDrawer({ open, onClose, notifications, onMarkRead, onMarkAllRead }) {
+export function NotificationDrawer({ open, onClose, notifications = [], onMarkRead, onMarkAllRead }) {
   const navigate = useNavigate();
+  const safeNotifications = Array.isArray(notifications) ? notifications : [];
 
   function handleSelect(item) {
-    if (!item.isRead) onMarkRead(item._id);
-    if (item.link) navigate(item.link);
+    if (!item?.isRead && item?._id) onMarkRead(item._id);
+    if (item?.link) navigate(item.link);
     onClose();
   }
 
@@ -45,16 +46,16 @@ export function NotificationDrawer({ open, onClose, notifications, onMarkRead, o
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto' }}>
-              {notifications.length === 0 ? (
+              {safeNotifications.length === 0 ? (
                 <div className="empty-state">
                   <Bell size={26} />
                   <div>You're all caught up!</div>
                 </div>
               ) : (
-                notifications.map((item) => (
+                safeNotifications.map((item, idx) => (
                   <div
-                    key={item._id}
-                    className={`notif-item ${!item.isRead ? 'notif-item--unread' : ''}`}
+                    key={item?._id ?? idx}
+                    className={`notif-item ${!item?.isRead ? 'notif-item--unread' : ''}`}
                     onClick={() => handleSelect(item)}
                   >
                     <div
@@ -64,14 +65,14 @@ export function NotificationDrawer({ open, onClose, notifications, onMarkRead, o
                         borderRadius: '50%',
                         marginTop: 6,
                         flexShrink: 0,
-                        background: item.isRead ? 'transparent' : 'var(--primary)',
+                        background: item?.isRead ? 'transparent' : 'var(--primary)',
                       }}
                     />
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-main)' }}>{item.title}</div>
-                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>{item.message}</div>
+                      <div style={{ fontWeight: 600, fontSize: 13.5, color: 'var(--text-main)' }}>{item?.title ?? 'Notification'}</div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', marginTop: 2 }}>{item?.message ?? ''}</div>
                       <div className="tabular-nums" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>
-                        {new Date(item.createdAt).toLocaleString()}
+                        {item?.createdAt ? new Date(item.createdAt).toLocaleString() : ''}
                       </div>
                     </div>
                   </div>

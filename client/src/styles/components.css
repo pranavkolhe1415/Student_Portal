@@ -45,13 +45,14 @@
 
 /* Stat Cards */
 .stat-card {
+  height: 100%;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 18px 20px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   box-shadow: var(--shadow-xs);
   transition: transform var(--transition-fast), box-shadow var(--transition-fast);
 }
@@ -94,6 +95,7 @@
 }
 
 .stat-card__foot {
+  margin-top: auto;
   font-size: 12px;
   color: var(--text-muted);
   display: flex;
@@ -374,22 +376,23 @@
 }
 
 .data-table th {
-  padding: 11px 16px;
-  font-size: 11.5px;
+  padding: 10px 10px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: var(--text-muted);
   background: var(--bg-primary);
   border-bottom: 1px solid var(--border);
-  white-space: nowrap;
+  white-space: normal;
+  line-height: 1.3;
 }
 
 .data-table td {
-  padding: 13px 16px;
+  padding: 10px 10px;
   border-bottom: 1px solid var(--border);
   vertical-align: middle;
-  font-size: 13.5px;
+  font-size: 12.5px;
 }
 
 .data-table tbody tr {
@@ -434,11 +437,19 @@
 .user-cell__name {
   font-weight: 600;
   color: var(--text-main);
+  max-width: 165px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .user-cell__sub {
-  font-size: 12px;
+  font-size: 11.5px;
   color: var(--text-muted);
+  max-width: 165px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Progress Bar */
@@ -557,7 +568,7 @@
 }
 
 .modal-panel__body {
-  padding: 22px;
+  padding: 20px 22px 26px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -645,7 +656,7 @@
 /* Toast Stack */
 .toast-stack {
   position: fixed;
-  bottom: 22px;
+  top: 74px;
   right: 22px;
   z-index: 120;
   display: flex;

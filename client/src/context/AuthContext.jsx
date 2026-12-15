@@ -16,12 +16,21 @@ export function AuthProvider({ children }) {
 
     api
       .get('/auth/me')
-      .then((res) => setUser(res.user))
+      .then((res) => setUser(res?.user ?? null))
       .catch(() => {
         localStorage.removeItem('spd_token');
         setUser(null);
       })
       .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    const onUnauthorized = () => {
+      localStorage.removeItem('spd_token');
+      setUser(null);
+    };
+    window.addEventListener('spd:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('spd:unauthorized', onUnauthorized);
   }, []);
 
   async function login(email, password) {

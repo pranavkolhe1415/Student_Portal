@@ -25,8 +25,11 @@ export function MomWorkspaceModal({ open, onClose, meeting, onUpdated }) {
 
   const isLocked = Boolean(meeting.mom?.momLocked);
   const isStaffOrAdmin = ['Admin', 'Staff'].includes(user?.role);
-  const joinedCount = (meeting.attendees || []).filter((a) => a.joined).length;
-  const totalCount = (meeting.attendees || []).length;
+  const attendees = Array.isArray(meeting?.attendees) ? meeting.attendees : [];
+  const discussionPoints = Array.isArray(meeting?.mom?.discussionPoints) ? meeting.mom.discussionPoints : [];
+  const actionItems = Array.isArray(meeting?.mom?.actionItems) ? meeting.mom.actionItems : [];
+  const joinedCount = attendees.filter((a) => a?.joined).length;
+  const totalCount = attendees.length;
 
   async function patchMom(payload, successMsg) {
     setBusy(true);
@@ -153,11 +156,12 @@ export function MomWorkspaceModal({ open, onClose, meeting, onUpdated }) {
           Attendance Roll ({joinedCount} of {totalCount} joined)
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {(meeting.attendees || []).map((att) => {
-            const uid = att.user?._id || att.user;
+          {attendees.map((att, idx) => {
+            const uid = att?.user?._id ?? att?.user;
+            if (!uid) return null;
             return (
               <button
-                key={uid}
+                key={uid ?? idx}
                 type="button"
                 disabled={isLocked || busy}
                 onClick={() => handleToggleJoined(uid, att.joined)}
@@ -177,10 +181,10 @@ export function MomWorkspaceModal({ open, onClose, meeting, onUpdated }) {
         <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ fontWeight: 700, fontSize: 13 }}>Discussion Points</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 200, overflowY: 'auto' }}>
-            {(meeting.mom?.discussionPoints || []).length === 0 ? (
+            {discussionPoints.length === 0 ? (
               <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No discussion points recorded yet.</span>
             ) : (
-              meeting.mom.discussionPoints.map((pt) => (
+              discussionPoints.map((pt) => (
                 <div key={pt._id} style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--bg-primary)', border: '1px solid var(--border)' }}>
                   <div style={{ fontSize: 13 }}>{pt.text}</div>
                   <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 4 }}>— {pt.authorName}</div>
@@ -207,10 +211,10 @@ export function MomWorkspaceModal({ open, onClose, meeting, onUpdated }) {
         <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ fontWeight: 700, fontSize: 13 }}>Action Items</div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 200, overflowY: 'auto' }}>
-            {(meeting.mom?.actionItems || []).length === 0 ? (
+            {actionItems.length === 0 ? (
               <span style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>No action items logged yet.</span>
             ) : (
-              meeting.mom.actionItems.map((item) => (
+              actionItems.map((item) => (
                 <div
                   key={item._id}
                   onClick={() => !isLocked && patchMom({ toggleActionItemId: item._id })}
@@ -258,6 +262,26 @@ export function MomWorkspaceModal({ open, onClose, meeting, onUpdated }) {
       </div>
 
       {/* Executive Summary / AI Summary */}
+      {meeting.mom?.aiSummary && (
+        <div className="ai-box">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontWeight: 700, fontSize: 12.5, color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: 6 }}>
+              <Sparkles size={14} /> Generated AI MOM Summary
+            </span>
+            {!isLocked && (
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={() => setSummary(meeting.mom.aiSummary)}
+              >
+                Use in Official Summary
+              </button>
+            )}
+          </div>
+          <div style={{ fontSize: 13, color: 'var(--text-main)' }}>{meeting.mom.aiSummary}</div>
+        </div>
+      )}
+
       <div className="form-field">
         <label className="form-label">
           <span>Meeting Summary & Decisions</span>

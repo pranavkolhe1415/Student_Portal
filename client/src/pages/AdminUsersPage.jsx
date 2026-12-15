@@ -8,6 +8,7 @@ import {
   UserX,
   Edit3,
   Download,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../services/api';
 import { useToast } from '../context/ToastContext';
@@ -32,6 +33,7 @@ export function AdminUsersPage() {
   const [editingUser, setEditingUser] = useState(null);
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [mappingModalOpen, setMappingModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   // Form states
   const [form, setForm] = useState({
@@ -142,6 +144,18 @@ export function AdminUsersPage() {
     try {
       await api.patch(`/admin/users/${u._id}/toggle-active`);
       addToast(`${u.name} is now ${u.isActive ? 'deactivated' : 'active'}.`, 'info');
+      fetchUsers();
+    } catch (err) {
+      addToast(err.message, 'error');
+    }
+  }
+
+  async function confirmDeleteUser() {
+    if (!deleteTarget) return;
+    try {
+      await api.del(`/admin/users/${deleteTarget._id}`);
+      addToast(`User "${deleteTarget.name}" deleted.`, 'info');
+      setDeleteTarget(null);
       fetchUsers();
     } catch (err) {
       addToast(err.message, 'error');
@@ -312,27 +326,41 @@ export function AdminUsersPage() {
                         label={u?.role ?? 'Student'}
                       />
                     </td>
-                    <td>
+                    <td style={{ maxWidth: 155 }}>
                       <div style={{ fontWeight: 500 }}>{u?.department ?? '—'}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{u?.batch ?? u?.designation ?? '—'}</div>
+                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {u?.batch ?? u?.designation ?? '—'}
+                      </div>
                     </td>
                     <td className="tabular-nums">{u?.rollNumber ?? u?.employeeId ?? '—'}</td>
-                    <td>{u?.assignedMentor?.name ?? <span style={{ color: 'var(--text-muted)' }}>—</span>}</td>
+                    <td style={{ maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {u?.assignedMentor?.name ?? <span style={{ color: 'var(--text-muted)' }}>—</span>}
+                    </td>
                     <td>
                       <StatusPill status={u?.isActive ? 'Verified' : 'Inactive'} label={u?.isActive ? 'Active' : 'Deactivated'} />
                     </td>
                     <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: 6 }}>
+                      <div style={{ display: 'inline-flex', gap: 4 }}>
                         <button type="button" className="btn btn--secondary btn--sm" onClick={() => openEditModal(u)}>
                           <Edit3 size={13} /> Edit
                         </button>
                         <button
                           type="button"
-                          className={`btn btn--sm ${u.isActive ? 'btn--ghost' : 'btn--emerald'}`}
+                          className={`btn btn--sm ${u?.isActive ? 'btn--secondary' : 'btn--emerald'}`}
                           onClick={() => handleToggleActive(u)}
-                          title={u.isActive ? 'Deactivate user' : 'Reactivate user'}
+                          title={u?.isActive ? 'Deactivate user' : 'Reactivate user'}
+                          aria-label={u?.isActive ? `Deactivate ${u?.name ?? 'user'}` : `Activate ${u?.name ?? 'user'}`}
                         >
-                          {u.isActive ? <UserX size={14} color="#e11d48" /> : <UserCheck size={14} />}
+                          {u?.isActive ? <UserX size={13} color="#e11d48" /> : <UserCheck size={13} />}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--ghost btn--sm"
+                          onClick={() => setDeleteTarget(u)}
+                          title="Delete user"
+                          aria-label={`Delete ${u?.name ?? 'user'}`}
+                        >
+                          <Trash2 size={13} color="#e11d48" />
                         </button>
                       </div>
                     </td>
@@ -557,6 +585,29 @@ export function AdminUsersPage() {
             />
           </div>
         </form>
+      </AnimatedModal>
+
+      {/* Delete Confirmation Modal */}
+      <AnimatedModal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Confirm User Deletion"
+        subtitle={deleteTarget ? `Remove ${deleteTarget.name} (${deleteTarget.email}) permanently?` : ''}
+        footer={
+          <>
+            <button type="button" className="btn btn--secondary" onClick={() => setDeleteTarget(null)}>
+              Cancel
+            </button>
+            <button type="button" className="btn btn--rose" onClick={confirmDeleteUser}>
+              <Trash2 size={14} /> Delete User
+            </button>
+          </>
+        }
+      >
+        <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+          This action permanently deletes the user record from MongoDB. If you want to preserve historical submissions and
+          grades, use the Deactivate toggle instead.
+        </p>
       </AnimatedModal>
     </div>
   );

@@ -162,6 +162,22 @@ async function toggleUserActive(req, res, next) {
   }
 }
 
+async function deleteUser(req, res, next) {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found.' });
+    }
+    if (user._id.toString() === req.user._id.toString()) {
+      return res.status(400).json({ message: 'You cannot delete your own admin account.' });
+    }
+    await User.deleteOne({ _id: user._id });
+    res.json({ message: `User "${user.name}" deleted.`, deletedId: user._id });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function bulkUploadCsv(req, res, next) {
   try {
     let csvText = req.body.csvText || '';
@@ -298,6 +314,7 @@ module.exports = {
   createUser,
   updateUser,
   toggleUserActive,
+  deleteUser,
   bulkUploadCsv,
   mapMentorToStudents,
 };

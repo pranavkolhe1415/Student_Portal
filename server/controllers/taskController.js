@@ -75,6 +75,22 @@ async function listTasks(req, res, next) {
   }
 }
 
+function parseArrayField(val) {
+  if (Array.isArray(val)) return val.filter(Boolean);
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) return parsed.filter(Boolean);
+    } catch (_e) {
+      return val
+        .split(/[\n,]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+  }
+  return [];
+}
+
 async function createTask(req, res, next) {
   try {
     const isStaffOrAdmin = ['Admin', 'Staff'].includes(req.user.role);
@@ -91,22 +107,6 @@ async function createTask(req, res, next) {
       deadline,
       maxMarks = 100,
     } = req.body;
-
-    const parseArrayField = (val) => {
-      if (Array.isArray(val)) return val.filter(Boolean);
-      if (typeof val === 'string') {
-        try {
-          const parsed = JSON.parse(val);
-          if (Array.isArray(parsed)) return parsed.filter(Boolean);
-        } catch (_e) {
-          return val
-            .split(/[\n,]/)
-            .map((s) => s.trim())
-            .filter(Boolean);
-        }
-      }
-      return [];
-    };
 
     let studentList = parseArrayField(assignedStudents);
     let groupList = parseArrayField(assignedGroups);
@@ -210,13 +210,8 @@ async function updateTask(req, res, next) {
     if (domain) task.domain = domain;
     if (deadline) task.deadline = deadline;
     if (maxMarks && isStaffOrAdmin) task.maxMarks = Number(maxMarks);
-    if (objectives) {
-      task.objectives = Array.isArray(objectives)
-        ? objectives
-        : String(objectives)
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean);
+    if (objectives !== undefined) {
+      task.objectives = parseArrayField(objectives);
     }
 
     if (req.files && req.files.length > 0) {

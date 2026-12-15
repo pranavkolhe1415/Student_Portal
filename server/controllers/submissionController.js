@@ -6,7 +6,7 @@ const { notifyUsers } = require('../services/notificationService');
 const { ensureSubmissionTrackersForTask } = require('./taskController');
 
 const POPULATE_SUBMISSION = [
-  { path: 'task', select: 'title mode pathType deadline maxMarks department proposalStatus assignedStaff createdBy' },
+  { path: 'task', select: 'title mode pathType deadline maxMarks department proposalStatus assignedStaff createdBy assignedGroups' },
   { path: 'student', select: 'name email rollNumber department batch avatarColor' },
   { path: 'group', select: 'name department members', populate: { path: 'members', select: 'name email rollNumber' } },
   { path: 'versions.submittedBy', select: 'name email role' },

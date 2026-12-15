@@ -43,9 +43,9 @@ export function GroupsPage() {
         api.get('/auth/directory?role=Student'),
         api.get('/auth/directory?role=Staff'),
       ]);
-      setGroups(gRes.groups || []);
-      setStudents(sRes.users || []);
-      setStaffList(fRes.users || []);
+      setGroups(Array.isArray(gRes?.groups) ? gRes.groups : []);
+      setStudents(Array.isArray(sRes?.users) ? sRes.users : []);
+      setStaffList(Array.isArray(fRes?.users) ? fRes.users : []);
     } catch (err) {
       addToast(err.message, 'error');
     } finally {
@@ -130,8 +130,16 @@ export function GroupsPage() {
   }
 
   function toggleArrayId(list, setList, id) {
-    setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+    const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+    setList(next);
+    if (modifyLeaderId === id && !next.includes(id)) {
+      setModifyLeaderId(next[0] || '');
+    }
   }
+
+  const safeGroups = Array.isArray(groups) ? groups : [];
+  const safeStudents = Array.isArray(students) ? students : [];
+  const safeStaffList = Array.isArray(staffList) ? staffList : [];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -172,7 +180,7 @@ export function GroupsPage() {
         <div className="card" style={{ padding: 24 }}>
           <div className="skeleton-line" />
         </div>
-      ) : groups.length === 0 ? (
+      ) : safeGroups.length === 0 ? (
         <div className="card">
           <EmptyState
             icon={Users}
@@ -186,9 +194,12 @@ export function GroupsPage() {
         </div>
       ) : (
         <div className="grid-2">
-          {groups.map((g) => {
-            const isInvited = (g.invitedPeers || []).some((p) => p._id === user?._id);
-            const canSubmit = user?.role === 'Student' && ['Draft', 'Rejected'].includes(g.status);
+          {safeGroups.map((g) => {
+            const members = Array.isArray(g?.members) ? g.members : [];
+            const invitedPeers = Array.isArray(g?.invitedPeers) ? g.invitedPeers : [];
+            const isInvited = invitedPeers.some((p) => (p?._id ?? p) === user?._id);
+            const isMember = members.some((m) => (m?._id ?? m) === user?._id) || (g?.leader?._id ?? g?.leader) === user?._id;
+            const canSubmit = user?.role === 'Student' && isMember && ['Draft', 'Rejected'].includes(g?.status);
 
             return (
               <div key={g._id} className="card card--interactive" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -317,7 +328,7 @@ export function GroupsPage() {
               onChange={(e) => setCreateForm({ ...createForm, mentorId: e.target.value })}
             >
               <option value="">Use Assigned Mentor ({user?.assignedMentor?.name || 'Auto'})</option>
-              {staffList.map((s) => (
+              {safeStaffList.map((s) => (
                 <option key={s._id} value={s._id}>
                   {s.name} ({s.department})
                 </option>
@@ -327,7 +338,7 @@ export function GroupsPage() {
           <div className="form-field">
             <label className="form-label">Invite Peers ({createForm.invitedPeerIds.length} selected)</label>
             <div style={{ maxHeight: 150, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 10, padding: 8, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {students
+              {safeStudents
                 .filter((s) => s._id !== user?._id)
                 .map((s) => {
                   const selected = createForm.invitedPeerIds.includes(s._id);
@@ -389,7 +400,7 @@ export function GroupsPage() {
               <div className="form-field">
                 <label className="form-label">Team Leader</label>
                 <select className="select" value={modifyLeaderId} onChange={(e) => setModifyLeaderId(e.target.value)}>
-                  {students
+                  {safeStudents
                     .filter((s) => modifyMemberIds.includes(s._id))
                     .map((s) => (
                       <option key={s._id} value={s._id}>
@@ -402,7 +413,7 @@ export function GroupsPage() {
                 <label className="form-label">Assigned Faculty Mentor</label>
                 <select className="select" value={modifyMentorId} onChange={(e) => setModifyMentorId(e.target.value)}>
                   <option value="">-- Unassigned --</option>
-                  {staffList.map((s) => (
+                  {safeStaffList.map((s) => (
                     <option key={s._id} value={s._id}>
                       {s.name} ({s.department})
                     </option>
@@ -414,7 +425,7 @@ export function GroupsPage() {
             <div className="form-field">
               <label className="form-label">Modify Group Members ({modifyMemberIds.length} active)</label>
               <div style={{ maxHeight: 170, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 10, padding: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {students.map((s) => {
+                {safeStudents.map((s) => {
                   const active = modifyMemberIds.includes(s._id);
                   return (
                     <button

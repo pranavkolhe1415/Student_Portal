@@ -4,6 +4,13 @@ function getToken() {
   return localStorage.getItem('spd_token');
 }
 
+function handleUnauthorized(path, status) {
+  if (status === 401 && !String(path).startsWith('/auth/login')) {
+    localStorage.removeItem('spd_token');
+    window.dispatchEvent(new Event('spd:unauthorized'));
+  }
+}
+
 async function request(path, { method = 'GET', body, headers = {}, isFormData = false } = {}) {
   const token = getToken();
   const finalHeaders = { ...headers };
@@ -20,6 +27,7 @@ async function request(path, { method = 'GET', body, headers = {}, isFormData = 
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    handleUnauthorized(path, res.status);
     const err = new Error(data.message || `Request failed with status ${res.status}`);
     err.status = res.status;
     err.data = data;
@@ -53,6 +61,7 @@ function uploadWithProgress(path, formData, onProgress) {
         if (xhr.status >= 200 && xhr.status < 300) {
           resolve(data);
         } else {
+          handleUnauthorized(path, xhr.status);
           reject(new Error(data.message || `Upload failed (${xhr.status})`));
         }
       } catch (_err) {
@@ -70,6 +79,7 @@ export const api = {
   post: (path, body) => request(path, { method: 'POST', body }),
   put: (path, body) => request(path, { method: 'PUT', body }),
   patch: (path, body) => request(path, { method: 'PATCH', body }),
+  del: (path) => request(path, { method: 'DELETE' }),
   postForm: (path, formData) => request(path, { method: 'POST', body: formData, isFormData: true }),
   putForm: (path, formData) => request(path, { method: 'PUT', body: formData, isFormData: true }),
   uploadWithProgress,

@@ -18,6 +18,13 @@ import { InteractiveCalendar } from '../components/common/InteractiveCalendar';
 import { MomWorkspaceModal } from '../components/workspace/MomWorkspaceModal';
 import { EmptyState } from '../components/common/EmptyState';
 
+function toLocalDateTimeInput(value, offsetMs = 0) {
+  const base = value ? new Date(value) : new Date();
+  const d = Number.isNaN(base.getTime()) ? new Date(Date.now() + offsetMs) : new Date(base.getTime() + offsetMs);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function MeetingsPage() {
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -32,7 +39,7 @@ export function MeetingsPage() {
   const [scheduleForm, setScheduleForm] = useState({
     title: '',
     agenda: '',
-    scheduledAt: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+    scheduledAt: toLocalDateTimeInput(null, 86400000),
     durationMinutes: 45,
     venueOrLink: 'Innovation Lab 302 / https://meet.portal.edu/session',
     targetGroupIds: [],
@@ -57,9 +64,9 @@ export function MeetingsPage() {
         api.get('/groups'),
         api.get('/auth/directory?role=Student'),
       ]);
-      setMeetings(mRes.meetings || []);
-      setGroups((gRes.groups || []).filter((g) => g.status === 'Verified'));
-      setStudents(sRes.users || []);
+      setMeetings(Array.isArray(mRes?.meetings) ? mRes.meetings : []);
+      setGroups((Array.isArray(gRes?.groups) ? gRes.groups : []).filter((g) => g?.status === 'Verified'));
+      setStudents(Array.isArray(sRes?.users) ? sRes.users : []);
     } catch (err) {
       addToast(err.message, 'error');
     } finally {
@@ -272,7 +279,7 @@ export function MeetingsPage() {
                             className="btn btn--secondary btn--sm"
                             onClick={() => {
                               setRescheduleTarget(meeting);
-                              setProposedDateTime(new Date(new Date(meeting.scheduledAt).getTime() + 3600000).toISOString().slice(0, 16));
+                              setProposedDateTime(toLocalDateTimeInput(meeting?.scheduledAt, 3600000));
                             }}
                           >
                             <RefreshCw size={13} /> Request Reschedule
