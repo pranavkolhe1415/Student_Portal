@@ -11,15 +11,17 @@ import {
   Trash2,
 } from 'lucide-react';
 import { api } from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { StatusPill } from '../components/common/StatusPill';
 import { AnimatedModal } from '../components/common/AnimatedModal';
 
-const SAMPLE_CSV = `name,email,role,department,batch,rollNumber,employeeId
-Kiran Deshmukh,kiran.deshmukh@portal.edu,Student,Computer Science,2026-CS-B,CS2615,
-Dr. Helena Cruz,helena.cruz@portal.edu,Staff,Data Science,, ,FAC-301`;
+const SAMPLE_CSV = `name,email,role,department,batch,rollNumber,employeeId,subjects,assignedCohorts
+Kiran Deshmukh,kiran.deshmukh@portal.edu,Student,Computer Science,2026-CS-B,CS2615,,,
+Dr. Helena Cruz,helena.cruz@portal.edu,Staff,Data Science,,,,FAC-301,Data Mining;MLOps,2026-DS-A`;
 
 export function AdminUsersPage() {
+  const { user: currentUser } = useAuth();
   const { addToast } = useToast();
   const [users, setUsers] = useState([]);
   const [staffList, setStaffList] = useState([]);
@@ -35,6 +37,10 @@ export function AdminUsersPage() {
   const [mappingModalOpen, setMappingModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
 
+  // Typed confirmation modal for Deactivate / Activate
+  const [statusTarget, setStatusTarget] = useState(null);
+  const [confirmWordInput, setConfirmWordInput] = useState('');
+
   // Form states
   const [form, setForm] = useState({
     name: '',
@@ -46,6 +52,8 @@ export function AdminUsersPage() {
     rollNumber: '',
     employeeId: '',
     designation: '',
+    subjects: '',
+    assignedCohorts: '',
     assignedMentor: '',
   });
 
@@ -72,7 +80,7 @@ export function AdminUsersPage() {
       setUsers(Array.isArray(userRes?.users) ? userRes.users : []);
       setStaffList(Array.isArray(dirRes?.users) ? dirRes.users : []);
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to load user directory.', 'error');
     } finally {
       setLoading(false);
     }
@@ -98,7 +106,9 @@ export function AdminUsersPage() {
       rollNumber: '',
       employeeId: '',
       designation: '',
-      assignedMentor: staffList[0]?._id || '',
+      subjects: '',
+      assignedCohorts: '',
+      assignedMentor: safeStaffList[0]?._id || '',
     });
     setUserModalOpen(true);
   }
@@ -106,16 +116,18 @@ export function AdminUsersPage() {
   function openEditModal(u) {
     setEditingUser(u);
     setForm({
-      name: u.name,
-      email: u.email,
+      name: u?.name || '',
+      email: u?.email || '',
       password: '',
-      role: u.role,
-      department: u.department,
-      batch: u.batch || '2026-CS-A',
-      rollNumber: u.rollNumber || '',
-      employeeId: u.employeeId || '',
-      designation: u.designation || '',
-      assignedMentor: u.assignedMentor?._id || '',
+      role: u?.role || 'Student',
+      department: u?.department || 'Computer Science',
+      batch: u?.batch || '2026-CS-A',
+      rollNumber: u?.rollNumber || '',
+      employeeId: u?.employeeId || '',
+      designation: u?.designation || '',
+      subjects: Array.isArray(u?.subjects) ? u.subjects.join(', ') : '',
+      assignedCohorts: Array.isArray(u?.assignedCohorts) ? u.assignedCohorts.join(', ') : '',
+      assignedMentor: u?.role === 'Student' ? (u?.assignedMentor?._id || '') : '',
     });
     setUserModalOpen(true);
   }
@@ -124,7 +136,17 @@ export function AdminUsersPage() {
     e.preventDefault();
     try {
       const payload = { ...form };
-      if (!payload.assignedMentor) payload.assignedMentor = null;
+      // Strict role field isolation: assignedMentor is only for Students
+      if (payload.role !== 'Student') {
+        payload.assignedMentor = null;
+        payload.rollNumber = '';
+      } else {
+        payload.employeeId = '';
+        payload.subjects = '';
+        payload.assignedCohorts = '';
+        if (!payload.assignedMentor) payload.assignedMentor = null;
+      }
+
       if (editingUser) {
         delete payload.password;
         await api.put(`/admin/users/${editingUser._id}`, payload);
@@ -136,17 +158,37 @@ export function AdminUsersPage() {
       setUserModalOpen(false);
       fetchUsers();
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to save user.', 'error');
     }
   }
 
-  async function handleToggleActive(u) {
+  function openStatusConfirm(u) {
+    setStatusTarget(u);
+    setConfirmWordInput('');
+  }
+
+  async function confirmToggleActive(e) {
+    e.preventDefault();
+    if (!statusTarget) return;
+    const expectedWord = statusTarget.isActive ? 'deactivate' : 'activate';
+    if (confirmWordInput.trim().toLowerCase() !== expectedWord) {
+      addToast(`Please type "${expectedWord}" to confirm.`, 'error');
+      return;
+    }
+
     try {
-      await api.patch(`/admin/users/${u._id}/toggle-active`);
-      addToast(`${u.name} is now ${u.isActive ? 'deactivated' : 'active'}.`, 'info');
+      await api.patch(`/admin/users/${statusTarget._id}/toggle-active`, {
+        confirmText: confirmWordInput.trim().toLowerCase(),
+      });
+      addToast(
+        `${statusTarget.name} is now ${statusTarget.isActive ? 'deactivated' : 'active'}.`,
+        'info'
+      );
+      setStatusTarget(null);
+      setConfirmWordInput('');
       fetchUsers();
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to update account status.', 'error');
     }
   }
 
@@ -158,7 +200,7 @@ export function AdminUsersPage() {
       setDeleteTarget(null);
       fetchUsers();
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to delete user.', 'error');
     }
   }
 
@@ -178,7 +220,7 @@ export function AdminUsersPage() {
       setCsvFile(null);
       fetchUsers();
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Bulk CSV upload failed.', 'error');
     }
   }
 
@@ -190,7 +232,7 @@ export function AdminUsersPage() {
       setMappingModalOpen(false);
       fetchUsers();
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to map cohort mentor.', 'error');
     }
   }
 
@@ -204,13 +246,16 @@ export function AdminUsersPage() {
     URL.revokeObjectURL(url);
   }
 
+  const expectedConfirmWord = statusTarget?.isActive ? 'deactivate' : 'activate';
+  const isConfirmMatch = confirmWordInput.trim().toLowerCase() === expectedConfirmWord;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div className="page-header">
         <div>
           <h2 className="page-header__title">Student & Faculty Directory</h2>
           <p className="page-header__desc">
-            Create, edit, bulk-import via CSV, deactivate accounts, and map faculty mentors to student batches.
+            Manage Student, Staff & Admin accounts, Employee IDs, allocated subjects, CSV imports & mentor mappings.
           </p>
         </div>
         <div className="page-header__actions">
@@ -219,7 +264,7 @@ export function AdminUsersPage() {
             className="btn btn--secondary"
             onClick={() => {
               setMappingForm({
-                mentorId: staffList[0]?._id || '',
+                mentorId: safeStaffList[0]?._id || '',
                 department: 'Computer Science',
                 batch: '2026-CS-A',
               });
@@ -258,13 +303,13 @@ export function AdminUsersPage() {
                 <Search size={15} className="search-box__icon" />
                 <input
                   className="input"
-                  placeholder="Search name, email, roll #..."
+                  placeholder="Search name, email, ID/roll #..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
 
-              <select className="select" style={{ width: 190 }} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
+              <select className="select" style={{ width: 180 }} value={deptFilter} onChange={(e) => setDeptFilter(e.target.value)}>
                 {departments.map((d) => (
                   <option key={d} value={d}>
                     {d === 'All' ? 'All Departments' : d}
@@ -281,7 +326,7 @@ export function AdminUsersPage() {
               <tr>
                 <th>User</th>
                 <th>Role</th>
-                <th>Department & Cohort</th>
+                <th>Department & Cohort / Subjects</th>
                 <th>ID / Roll</th>
                 <th>Assigned Mentor</th>
                 <th>Status</th>
@@ -302,70 +347,84 @@ export function AdminUsersPage() {
                   </td>
                 </tr>
               ) : (
-                safeUsers.map((u) => (
-                  <tr key={u?._id}>
-                    <td>
-                      <div className="user-cell">
-                        <div className="avatar" style={{ background: u?.avatarColor ?? '#4f46e5' }}>
-                          {(u?.name ?? 'User')
-                            .split(' ')
-                            .filter(Boolean)
-                            .slice(0, 2)
-                            .map((n) => n[0]?.toUpperCase() ?? '')
-                            .join('')}
+                safeUsers.map((u) => {
+                  const isSelf = u?._id === currentUser?._id;
+                  const subjects = Array.isArray(u?.subjects) ? u.subjects : [];
+                  return (
+                    <tr key={u?._id}>
+                      <td>
+                        <div className="user-cell">
+                          <div className="avatar avatar--sm" style={{ background: u?.avatarColor ?? '#4f46e5' }}>
+                            {(u?.name ?? 'User')
+                              .split(' ')
+                              .filter(Boolean)
+                              .slice(0, 2)
+                              .map((n) => n[0]?.toUpperCase() ?? '')
+                              .join('')}
+                          </div>
+                          <div style={{ minWidth: 0 }}>
+                            <div className="user-cell__name" style={{ maxWidth: 140 }}>{u?.name ?? 'Unnamed User'}</div>
+                            <div className="user-cell__sub" style={{ maxWidth: 140 }}>{u?.email ?? '—'}</div>
+                          </div>
                         </div>
-                        <div>
-                          <div className="user-cell__name">{u?.name ?? 'Unnamed User'}</div>
-                          <div className="user-cell__sub">{u?.email ?? '—'}</div>
+                      </td>
+                      <td>
+                        <StatusPill
+                          status={u?.role === 'Admin' ? 'Active' : u?.role === 'Staff' ? 'Rescheduled' : 'Verified'}
+                          label={u?.role ?? 'Student'}
+                        />
+                      </td>
+                      <td style={{ maxWidth: 165 }}>
+                        <div style={{ fontWeight: 500 }}>{u?.department ?? '—'}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {u?.role === 'Staff'
+                            ? (subjects.length > 0 ? subjects.join(', ') : (u?.designation || 'Faculty'))
+                            : u?.role === 'Student'
+                            ? (u?.batch || '—')
+                            : (u?.designation || 'Admin')}
                         </div>
-                      </div>
-                    </td>
-                    <td>
-                      <StatusPill
-                        status={u?.role === 'Admin' ? 'Active' : u?.role === 'Staff' ? 'Rescheduled' : 'Verified'}
-                        label={u?.role ?? 'Student'}
-                      />
-                    </td>
-                    <td style={{ maxWidth: 155 }}>
-                      <div style={{ fontWeight: 500 }}>{u?.department ?? '—'}</div>
-                      <div style={{ fontSize: 11.5, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {u?.batch ?? u?.designation ?? '—'}
-                      </div>
-                    </td>
-                    <td className="tabular-nums">{u?.rollNumber ?? u?.employeeId ?? '—'}</td>
-                    <td style={{ maxWidth: 130, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {u?.assignedMentor?.name ?? <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                    </td>
-                    <td>
-                      <StatusPill status={u?.isActive ? 'Verified' : 'Inactive'} label={u?.isActive ? 'Active' : 'Deactivated'} />
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div style={{ display: 'inline-flex', gap: 4 }}>
-                        <button type="button" className="btn btn--secondary btn--sm" onClick={() => openEditModal(u)}>
-                          <Edit3 size={13} /> Edit
-                        </button>
-                        <button
-                          type="button"
-                          className={`btn btn--sm ${u?.isActive ? 'btn--secondary' : 'btn--emerald'}`}
-                          onClick={() => handleToggleActive(u)}
-                          title={u?.isActive ? 'Deactivate user' : 'Reactivate user'}
-                          aria-label={u?.isActive ? `Deactivate ${u?.name ?? 'user'}` : `Activate ${u?.name ?? 'user'}`}
-                        >
-                          {u?.isActive ? <UserX size={13} color="#e11d48" /> : <UserCheck size={13} />}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn--ghost btn--sm"
-                          onClick={() => setDeleteTarget(u)}
-                          title="Delete user"
-                          aria-label={`Delete ${u?.name ?? 'user'}`}
-                        >
-                          <Trash2 size={13} color="#e11d48" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td className="tabular-nums" style={{ whiteSpace: 'nowrap' }}>
+                        {u?.employeeId || u?.rollNumber || '—'}
+                      </td>
+                      <td style={{ maxWidth: 120, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {u?.role === 'Student' ? (u?.assignedMentor?.name ?? '—') : '—'}
+                      </td>
+                      <td>
+                        <StatusPill status={u?.isActive ? 'Verified' : 'Inactive'} label={u?.isActive ? 'Active' : 'Inactive'} />
+                      </td>
+                      <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
+                          <button type="button" className="btn btn--secondary btn--sm" onClick={() => openEditModal(u)}>
+                            <Edit3 size={12} /> Edit
+                          </button>
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              className={`btn btn--sm ${u?.isActive ? 'btn--secondary' : 'btn--emerald'}`}
+                              onClick={() => openStatusConfirm(u)}
+                              title={u?.isActive ? 'Deactivate account' : 'Activate account'}
+                            >
+                              {u?.isActive ? <UserX size={12} color="#e11d48" /> : <UserCheck size={12} />}
+                              <span>{u?.isActive ? 'Deactivate' : 'Activate'}</span>
+                            </button>
+                          )}
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              className="btn btn--ghost btn--sm"
+                              onClick={() => setDeleteTarget(u)}
+                              title="Delete user"
+                              aria-label={`Delete ${u?.name ?? 'user'}`}
+                            >
+                              <Trash2 size={13} color="#e11d48" />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -376,7 +435,7 @@ export function AdminUsersPage() {
       <AnimatedModal
         open={userModalOpen}
         onClose={() => setUserModalOpen(false)}
-        title={editingUser ? `Edit User — ${editingUser.name}` : 'Create Student or Faculty User'}
+        title={editingUser ? `Edit User — ${editingUser.name}` : 'Create Student, Staff, or Admin User'}
         footer={
           <>
             <button type="button" className="btn btn--secondary" onClick={() => setUserModalOpen(false)}>
@@ -410,7 +469,17 @@ export function AdminUsersPage() {
           </div>
           <div className="form-field">
             <label className="form-label">Role</label>
-            <select className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+            <select
+              className="select"
+              value={form.role}
+              onChange={(e) =>
+                setForm({
+                  ...form,
+                  role: e.target.value,
+                  assignedMentor: e.target.value === 'Student' ? form.assignedMentor : '',
+                })
+              }
+            >
               <option value="Student">Student</option>
               <option value="Staff">Staff (Faculty)</option>
               <option value="Admin">Admin</option>
@@ -433,6 +502,7 @@ export function AdminUsersPage() {
                   className="input"
                   value={form.rollNumber}
                   onChange={(e) => setForm({ ...form, rollNumber: e.target.value })}
+                  placeholder="e.g. CS2615"
                 />
               </div>
               <div className="form-field">
@@ -441,10 +511,11 @@ export function AdminUsersPage() {
                   className="input"
                   value={form.batch}
                   onChange={(e) => setForm({ ...form, batch: e.target.value })}
+                  placeholder="e.g. 2026-CS-A"
                 />
               </div>
               <div className="form-field form-field--full">
-                <label className="form-label">Assigned Faculty Mentor</label>
+                <label className="form-label">Assigned Faculty Mentor (Students Only)</label>
                 <select
                   className="select"
                   value={form.assignedMentor}
@@ -467,6 +538,7 @@ export function AdminUsersPage() {
                   className="input"
                   value={form.employeeId}
                   onChange={(e) => setForm({ ...form, employeeId: e.target.value })}
+                  placeholder="e.g. 22311631"
                 />
               </div>
               <div className="form-field">
@@ -475,8 +547,35 @@ export function AdminUsersPage() {
                   className="input"
                   value={form.designation}
                   onChange={(e) => setForm({ ...form, designation: e.target.value })}
+                  placeholder="e.g. Associate Professor"
                 />
               </div>
+              {form.role === 'Staff' && (
+                <>
+                  <div className="form-field form-field--full">
+                    <label className="form-label">
+                      <span>Allocated Subjects (comma-separated)</span>
+                    </label>
+                    <input
+                      className="input"
+                      value={form.subjects}
+                      onChange={(e) => setForm({ ...form, subjects: e.target.value })}
+                      placeholder="e.g. Distributed Systems, Cloud Architecture"
+                    />
+                  </div>
+                  <div className="form-field form-field--full">
+                    <label className="form-label">
+                      <span>Assigned Classrooms / Cohorts (comma-separated)</span>
+                    </label>
+                    <input
+                      className="input"
+                      value={form.assignedCohorts}
+                      onChange={(e) => setForm({ ...form, assignedCohorts: e.target.value })}
+                      placeholder="e.g. 2026-CS-A, 2026-CS-B"
+                    />
+                  </div>
+                </>
+              )}
             </>
           )}
           {!editingUser && (
@@ -492,12 +591,67 @@ export function AdminUsersPage() {
         </form>
       </AnimatedModal>
 
+      {/* Typed Confirmation Modal for Deactivate / Activate */}
+      <AnimatedModal
+        open={Boolean(statusTarget)}
+        onClose={() => {
+          setStatusTarget(null);
+          setConfirmWordInput('');
+        }}
+        title={statusTarget?.isActive ? `Deactivate Account — ${statusTarget?.name}` : `Activate Account — ${statusTarget?.name}`}
+        subtitle={`${statusTarget?.role} • ${statusTarget?.email}`}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn--secondary"
+              onClick={() => {
+                setStatusTarget(null);
+                setConfirmWordInput('');
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="status-confirm-form"
+              className={`btn ${statusTarget?.isActive ? 'btn--rose' : 'btn--emerald'}`}
+              disabled={!isConfirmMatch}
+            >
+              {statusTarget?.isActive ? 'Confirm Deactivate' : 'Confirm Activate'}
+            </button>
+          </>
+        }
+      >
+        <form id="status-confirm-form" onSubmit={confirmToggleActive} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
+            {statusTarget?.isActive
+              ? 'Deactivating this account immediately prevents sign-in until an Admin reactivates it.'
+              : 'Activating this account restores access and resets the inactivity timer.'}
+          </p>
+          <div className="form-field">
+            <label className="form-label">
+              <span>
+                Type <strong>{expectedConfirmWord}</strong> below to unlock confirmation *
+              </span>
+            </label>
+            <input
+              className="input"
+              autoFocus
+              placeholder={`Type "${expectedConfirmWord}"`}
+              value={confirmWordInput}
+              onChange={(e) => setConfirmWordInput(e.target.value)}
+            />
+          </div>
+        </form>
+      </AnimatedModal>
+
       {/* Bulk CSV Modal */}
       <AnimatedModal
         open={csvModalOpen}
         onClose={() => setCsvModalOpen(false)}
         title="Bulk CSV User Import"
-        subtitle="Upload a .csv file or paste CSV rows (columns: name, email, role, department, batch, rollNumber, employeeId)"
+        subtitle="Upload a .csv file or paste CSV rows (columns: name, email, role, department, batch, rollNumber, employeeId, subjects, assignedCohorts)"
         footer={
           <>
             <button type="button" className="btn btn--ghost" onClick={downloadCsvTemplate}>
@@ -561,7 +715,7 @@ export function AdminUsersPage() {
               onChange={(e) => setMappingForm({ ...mappingForm, mentorId: e.target.value })}
             >
               <option value="">-- Select Faculty --</option>
-              {staffList.map((s) => (
+              {safeStaffList.map((s) => (
                 <option key={s._id} value={s._id}>
                   {s.name} ({s.department})
                 </option>
@@ -606,7 +760,7 @@ export function AdminUsersPage() {
       >
         <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>
           This action permanently deletes the user record from MongoDB. If you want to preserve historical submissions and
-          grades, use the Deactivate toggle instead.
+          grades, use the Deactivate action instead.
         </p>
       </AnimatedModal>
     </div>

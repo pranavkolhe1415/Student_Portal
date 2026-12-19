@@ -7,9 +7,14 @@ const attendeeSchema = new mongoose.Schema(
       ref: 'User',
       required: true,
     },
+    attendanceStatus: {
+      type: String,
+      enum: ['Pending', 'Present', 'Absent'],
+      default: 'Pending',
+    },
     rsvpStatus: {
       type: String,
-      enum: ['Pending', 'Confirmed', 'Reschedule Requested'],
+      enum: ['Pending', 'Reschedule Requested'],
       default: 'Pending',
     },
     joined: {
@@ -111,6 +116,17 @@ const meetingSchema = new mongoose.Schema(
       required: [true, 'Venue or meeting link is required'],
       trim: true,
     },
+    meetingType: {
+      type: String,
+      enum: ['ADMIN_STAFF', 'STAFF_STUDENT'],
+      default: 'STAFF_STUDENT',
+      index: true,
+    },
+    subject: {
+      type: String,
+      trim: true,
+      default: '',
+    },
     organizer: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -135,7 +151,6 @@ const meetingSchema = new mongoose.Schema(
       discussionPoints: [discussionPointSchema],
       actionItems: [actionItemSchema],
       summary: { type: String, default: '' },
-      aiSummary: { type: String, default: '' },
       momLocked: { type: Boolean, default: false },
       finalizedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
       finalizedAt: { type: Date, default: null },
@@ -147,5 +162,6 @@ const meetingSchema = new mongoose.Schema(
 );
 
 meetingSchema.index({ 'attendees.user': 1, scheduledAt: 1 });
+meetingSchema.index({ status: 1, scheduledAt: 1 });
 
 module.exports = mongoose.model('Meeting', meetingSchema);

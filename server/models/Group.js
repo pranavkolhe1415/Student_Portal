@@ -8,6 +8,17 @@ const groupSchema = new mongoose.Schema(
       trim: true,
       maxlength: 100,
     },
+    groupCode: {
+      type: String,
+      unique: true,
+      trim: true,
+      index: true,
+    },
+    subject: {
+      type: String,
+      trim: true,
+      default: 'Capstone Project',
+    },
     description: {
       type: String,
       trim: true,
@@ -75,7 +86,16 @@ const groupSchema = new mongoose.Schema(
   }
 );
 
-groupSchema.index({ status: 1, department: 1 });
+groupSchema.index({ status: 1, mentor: 1 });
 groupSchema.index({ members: 1 });
+
+groupSchema.pre('validate', function ensureGroupCode(next) {
+  if (!this.groupCode) {
+    const deptCode = (this.department || 'PRJ').replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || 'PR';
+    const rand = Math.floor(1000 + Math.random() * 9000);
+    this.groupCode = `TY-${deptCode}-PRJ-2026-${rand}`;
+  }
+  next();
+});
 
 module.exports = mongoose.model('Group', groupSchema);

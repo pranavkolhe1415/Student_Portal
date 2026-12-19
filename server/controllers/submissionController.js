@@ -17,9 +17,20 @@ async function listSubmissions(req, res, next) {
   try {
     const { taskId, status } = req.query;
 
-    // Sync trackers for active/approved tasks so live ratio is always accurate
+    // Sync trackers for active/approved tasks scoped to this user
     const taskQuery = { proposalStatus: { $in: ['Active', 'Approved'] } };
     if (taskId && taskId !== 'All') taskQuery._id = taskId;
+
+    if (req.user.role === 'Staff') {
+      const myGroups = await Group.find({ mentor: req.user._id }).select('_id');
+      const myGroupIds = myGroups.map((g) => g._id);
+      taskQuery.$or = [
+        { createdBy: req.user._id },
+        { assignedStaff: req.user._id },
+        { assignedGroups: { $in: myGroupIds } },
+      ];
+    }
+
     const activeTasks = await Task.find(taskQuery);
     for (const t of activeTasks) {
       await ensureSubmissionTrackersForTask(t);
@@ -29,7 +40,26 @@ async function listSubmissions(req, res, next) {
     if (taskId && taskId !== 'All') filter.task = taskId;
     if (status && status !== 'All') filter.status = status;
 
-    if (req.user.role === 'Student') {
+    if (req.user.role === 'Staff') {
+      // Strict isolation: Teacher sees ONLY submissions for their own tasks / guided groups
+      const myTasks = await Task.find({
+        $or: [
+          { createdBy: req.user._id },
+          { assignedStaff: req.user._id },
+        ],
+      }).select('_id');
+      const myTaskIds = myTasks.map((t) => t._id);
+      if (taskId && taskId !== 'All') {
+        if (!myTaskIds.some((id) => id.toString() === taskId)) {
+          return res.json({
+            submissions: [],
+            stats: { totalCount: 0, submittedCount: 0, evaluatedCount: 0, pendingCount: 0, ratioPercent: 0 },
+          });
+        }
+      } else {
+        filter.task = { $in: myTaskIds };
+      }
+    } else if (req.user.role === 'Student') {
       const myGroups = await Group.find({ members: req.user._id }).select('_id');
       const groupIds = myGroups.map((g) => g._id);
       filter.$or = [{ student: req.user._id }, { group: { $in: groupIds } }];
@@ -149,6 +179,17 @@ async function evaluateSubmission(req, res, next) {
     const submission = await Submission.findById(id).populate('task group student');
     if (!submission) return res.status(404).json({ message: 'Submission record not found.' });
 
+    const taskOwnerId = submission.task?.assignedStaff?.toString() || submission.task?.createdBy?.toString();
+    if (req.user.role === 'Staff' && taskOwnerId !== req.user._id.toString() && submission.group?.mentor?.toString() !== req.user._id.toString()) {
+      return res.status(403).json({ message: 'Access denied. You cannot evaluate another teacher\'s task submission.' });
+    }
+
+    if (submission.evaluationLocked) {
+      return res.status(423).json({
+        message: 'Evaluation is currently locked. Click "Unlock & Modify" before updating reason or marks.',
+      });
+    }
+
     const maxMarks = submission.task?.maxMarks || 100;
     const hasSubmittedFiles = Array.isArray(submission.versions) && submission.versions.length > 0;
     const hasNumericMarks = marks !== undefined && marks !== null && marks !== '';
@@ -193,6 +234,7 @@ async function evaluateSubmission(req, res, next) {
 
     submission.evaluatedBy = req.user._id;
     submission.evaluatedAt = new Date();
+    submission.evaluationLocked = true;
     await submission.save();
 
     const recipients = [];
@@ -217,8 +259,24 @@ async function evaluateSubmission(req, res, next) {
   }
 }
 
+async function unlockEvaluation(req, res, next) {
+  try {
+    const submission = await Submission.findById(req.params.id);
+    if (!submission) return res.status(404).json({ message: 'Submission record not found.' });
+
+    submission.evaluationLocked = false;
+    await submission.save();
+
+    const populated = await Submission.findById(submission._id).populate(POPULATE_SUBMISSION);
+    res.json({ submission: populated, message: 'Evaluation unlocked for modification.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   listSubmissions,
   uploadDeliverable,
   evaluateSubmission,
+  unlockEvaluation,
 };

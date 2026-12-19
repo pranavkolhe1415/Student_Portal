@@ -83,6 +83,10 @@ const submissionSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    evaluationLocked: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Lock, Unlock, Download, FileText, ShieldAlert } from 'lucide-react';
+import { Lock, Unlock, Download, FileText, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import { AnimatedModal } from '../common/AnimatedModal';
 import { StatusPill } from '../common/StatusPill';
 import { api } from '../../services/api';
@@ -29,9 +29,23 @@ export function EvaluationDrawer({ open, onClose, submission, onSaved }) {
   const hasFiles = Array.isArray(submission.versions) && submission.versions.length > 0;
   const maxMarks = submission.task?.maxMarks || 100;
   const targetLabel = submission.group ? `${submission.group.name} (Group)` : submission.student?.name || 'Student';
+  const isEvalLocked = Boolean(submission.evaluationLocked);
 
   // Strict Reason Lock: if no deliverables were submitted, marks stay locked until BOTH reason and remarks are provided
   const reasonUnlocked = hasFiles || (Boolean(nonSubmissionReason) && nonSubmissionRemarks.trim().length > 0);
+
+  async function handleUnlock() {
+    setSaving(true);
+    try {
+      const data = await api.patch(`/submissions/${submission._id}/unlock`, {});
+      addToast('Evaluation unlocked. You can now modify reason, remarks, and marks.', 'info');
+      onSaved(data.submission);
+    } catch (err) {
+      addToast(err?.message || 'Failed to unlock evaluation.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -44,11 +58,11 @@ export function EvaluationDrawer({ open, onClose, submission, onSaved }) {
         nonSubmissionRemarks,
       };
       const data = await api.patch(`/submissions/${submission._id}/evaluate`, payload);
-      addToast('Evaluation saved successfully.', 'success');
+      addToast('Evaluation saved & locked.', 'success');
       onSaved(data.submission);
       onClose();
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to save evaluation.', 'error');
     } finally {
       setSaving(false);
     }
@@ -63,25 +77,61 @@ export function EvaluationDrawer({ open, onClose, submission, onSaved }) {
       footer={
         <>
           <button type="button" className="btn btn--secondary" onClick={onClose}>
-            Cancel
+            Close
           </button>
-          <button
-            type="submit"
-            form="eval-form"
-            className="btn btn--primary"
-            disabled={saving || !reasonUnlocked}
-          >
-            {saving ? 'Saving...' : 'Save Evaluation'}
-          </button>
+          {isEvalLocked ? (
+            <button type="button" className="btn btn--primary" disabled={saving} onClick={handleUnlock}>
+              <Unlock size={14} /> {saving ? 'Unlocking...' : 'Unlock & Modify'}
+            </button>
+          ) : (
+            <button
+              type="submit"
+              form="eval-form"
+              className="btn btn--primary"
+              disabled={saving || !reasonUnlocked}
+            >
+              {saving ? 'Saving...' : 'Save Evaluation'}
+            </button>
+          )}
         </>
       }
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <StatusPill status={submission.status} />
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <StatusPill status={submission.status} />
+          {isEvalLocked && (
+            <span className="status-pill status-pill--emerald">
+              <CheckCircle2 size={11} /> Evaluation Saved & Locked
+            </span>
+          )}
+        </div>
         <span className="tabular-nums" style={{ fontSize: 12.5, color: 'var(--text-muted)' }}>
           Deadline: {submission.task?.deadline ? new Date(submission.task.deadline).toLocaleDateString() : '—'}
         </span>
       </div>
+
+      {isEvalLocked && (
+        <div
+          style={{
+            padding: '10px 14px',
+            borderRadius: 10,
+            background: 'var(--emerald-bg)',
+            border: '1px solid var(--emerald-border)',
+            color: 'var(--emerald-text)',
+            fontSize: 12.5,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <span>This evaluation record is locked. Click <strong>Unlock & Modify</strong> to update reason, remarks, or marks.</span>
+          <button type="button" className="btn btn--secondary btn--sm" disabled={saving} onClick={handleUnlock}>
+            <Unlock size={13} /> Unlock & Modify
+          </button>
+        </div>
+      )}
 
       {/* Deliverable Version History */}
       {hasFiles ? (
@@ -146,6 +196,7 @@ export function EvaluationDrawer({ open, onClose, submission, onSaved }) {
               <label className="form-label">Non-Submission Reason *</label>
               <select
                 className="select"
+                disabled={isEvalLocked}
                 value={nonSubmissionReason}
                 onChange={(e) => setNonSubmissionReason(e.target.value)}
               >
@@ -161,6 +212,7 @@ export function EvaluationDrawer({ open, onClose, submission, onSaved }) {
               <label className="form-label">Non-Submission Remarks *</label>
               <input
                 className="input"
+                disabled={isEvalLocked}
                 placeholder="e.g. Verified medical leave note..."
                 value={nonSubmissionRemarks}
                 onChange={(e) => setNonSubmissionRemarks(e.target.value)}
@@ -186,7 +238,7 @@ export function EvaluationDrawer({ open, onClose, submission, onSaved }) {
             max={maxMarks}
             step="0.5"
             className="input tabular-nums"
-            disabled={!reasonUnlocked}
+            disabled={isEvalLocked || !reasonUnlocked}
             placeholder={reasonUnlocked ? `Enter marks / ${maxMarks}` : 'Locked until reason logged'}
             value={marks}
             onChange={(e) => setMarks(e.target.value)}
@@ -197,6 +249,7 @@ export function EvaluationDrawer({ open, onClose, submission, onSaved }) {
           <label className="form-label">Faculty Evaluation Feedback</label>
           <textarea
             className="textarea"
+            disabled={isEvalLocked}
             placeholder="Structured review feedback, strengths, and improvement items..."
             value={feedback}
             onChange={(e) => setFeedback(e.target.value)}

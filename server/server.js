@@ -1,11 +1,13 @@
 const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '.env') });
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const morgan = require('morgan');
 const fs = require('fs');
 
 const { connectDB } = require('./config/db');
+const { initSocket } = require('./socket');
 const { LOCAL_UPLOAD_DIR } = require('./services/storageService');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const User = require('./models/User');
@@ -18,6 +20,8 @@ const taskRoutes = require('./routes/taskRoutes');
 const submissionRoutes = require('./routes/submissionRoutes');
 const meetingRoutes = require('./routes/meetingRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
+const messageRoutes = require('./routes/messageRoutes');
+const classroomRoutes = require('./routes/classroomRoutes');
 
 const app = express();
 
@@ -65,6 +69,8 @@ app.use('/api/tasks', taskRoutes);
 app.use('/api/submissions', submissionRoutes);
 app.use('/api/meetings', meetingRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/messages', messageRoutes);
+app.use('/api/classrooms', classroomRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
@@ -74,15 +80,17 @@ const PORT = Number(process.env.PORT || 5000);
 async function startServer() {
   const dbInfo = await connectDB();
 
-  // Auto-seed if database has zero users (ideal for in-memory dev & first boot)
   const existingUsers = await User.countDocuments();
   if (existingUsers === 0) {
     console.log('[Server] Empty database detected — running initial seed...');
     await seedDatabase({ clearExisting: false });
   }
 
-  app.listen(PORT, () => {
-    console.log(`[Server] Running on http://localhost:${PORT} (DB mode: ${dbInfo.isMemory ? 'In-Memory MongoDB' : 'External MongoDB'})`);
+  const httpServer = http.createServer(app);
+  initSocket(httpServer);
+
+  httpServer.listen(PORT, () => {
+    console.log(`[Server] Running on http://localhost:${PORT} with Socket.IO (DB mode: ${dbInfo.isMemory ? 'In-Memory MongoDB' : 'External MongoDB'})`);
   });
 }
 

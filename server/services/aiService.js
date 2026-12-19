@@ -1,13 +1,11 @@
 /**
  * Modular AI Enhancement Service
- * Supports local Ollama LLM & Whisper ASR endpoints via environment variables,
- * with a deterministic, high-signal structured analyzer fallback when offline.
+ * Used exclusively for Problem Statement / Task Proposal analysis.
  */
 
 const AI_PROVIDER = (process.env.AI_PROVIDER || 'fallback').toLowerCase();
 const OLLAMA_URL = process.env.OLLAMA_URL || 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'llama3.2';
-const WHISPER_URL = process.env.WHISPER_URL || 'http://localhost:9000/asr';
 
 async function callOllama(prompt) {
   const controller = new AbortController();
@@ -62,7 +60,6 @@ Return a concise JSON object with keys: summary (string), complexity ("Low"|"Med
     }
   }
 
-  // Deterministic heuristic analyzer fallback
   const wordCount = (description || '').split(/\s+/).filter(Boolean).length;
   const textLower = `${title} ${description}`.toLowerCase();
   const hasAdvancedKeywords = /(distributed|ml|ai|neural|kubernetes|microservice|real-time|encryption|blockchain|compiler)/.test(textLower);
@@ -89,75 +86,6 @@ Return a concise JSON object with keys: summary (string), complexity ("Low"|"Med
   };
 }
 
-/**
- * Summarizes Meeting Minutes (MOM) from discussion points, action items, and attendees.
- */
-async function summarizeMeetingMinutes({ title, agenda, discussionPoints = [], actionItems = [], joinedCount = 0, totalInvited = 0 }) {
-  const pointsText = discussionPoints.map((p, idx) => `${idx + 1}. ${p.text} (${p.authorName})`).join('\n');
-  const actionsText = actionItems
-    .map((a, idx) => `${idx + 1}. ${a.title} — Owner: ${a.ownerName} [${a.completed ? 'Done' : 'Open'}]`)
-    .join('\n');
-
-  if (AI_PROVIDER === 'ollama') {
-    try {
-      const prompt = `Summarize these Meeting Minutes into 3-4 crisp executive sentences highlighting key decisions and next steps.
-Meeting: ${title}
-Agenda: ${agenda}
-Attendance: ${joinedCount}/${totalInvited}
-Discussion Points:\n${pointsText || 'None'}
-Action Items:\n${actionsText || 'None'}`;
-      const raw = await callOllama(prompt);
-      if (raw.trim()) {
-        return {
-          aiSummary: raw.trim(),
-          provider: `ollama:${OLLAMA_MODEL}`,
-        };
-      }
-    } catch (err) {
-      console.warn('[AI] Ollama MOM summary fallback:', err.message);
-    }
-  }
-
-  const openActions = actionItems.filter((a) => !a.completed).length;
-  const doneActions = actionItems.length - openActions;
-  const keyThemes = discussionPoints
-    .slice(0, 3)
-    .map((d) => d.text.replace(/\.$/, ''))
-    .join('; ');
-
-  const summary = [
-    `Executive MOM Summary for "${title}" (${joinedCount}/${totalInvited} attendees joined).`,
-    discussionPoints.length > 0
-      ? `Key points covered: ${keyThemes}.`
-      : `Agenda reviewed: ${agenda}.`,
-    actionItems.length > 0
-      ? `Tracked ${actionItems.length} action item(s) (${doneActions} completed, ${openActions} open).`
-      : 'No pending action items recorded yet.',
-  ].join(' ');
-
-  return {
-    aiSummary: summary,
-    provider: 'structured-synthesizer (ollama/whisper-ready)',
-  };
-}
-
-/**
- * Stub endpoint helper for Whisper audio transcription when WHISPER_URL is configured.
- */
-async function transcribeMeetingAudio(audioBuffer, filename = 'meeting.wav') {
-  if (AI_PROVIDER !== 'whisper' && !process.env.WHISPER_URL) {
-    return { transcript: '', provider: 'whisper-unconfigured' };
-  }
-  const form = new FormData();
-  form.append('audio_file', new Blob([audioBuffer]), filename);
-  const res = await fetch(`${WHISPER_URL}?output=json`, { method: 'POST', body: form });
-  if (!res.ok) throw new Error(`Whisper returned ${res.status}`);
-  const data = await res.json();
-  return { transcript: data.text || '', provider: 'whisper' };
-}
-
 module.exports = {
   analyzeProblemStatement,
-  summarizeMeetingMinutes,
-  transcribeMeetingAudio,
 };

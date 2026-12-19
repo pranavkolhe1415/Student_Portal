@@ -8,6 +8,11 @@ const Task = require('./models/Task');
 const Submission = require('./models/Submission');
 const Meeting = require('./models/Meeting');
 const Notification = require('./models/Notification');
+const MessageThread = require('./models/MessageThread');
+const Message = require('./models/Message');
+const Classroom = require('./models/Classroom');
+const Assessment = require('./models/Assessment');
+const AssessmentSubmission = require('./models/AssessmentSubmission');
 
 async function seedDatabase({ clearExisting = true } = {}) {
   if (clearExisting) {
@@ -18,6 +23,11 @@ async function seedDatabase({ clearExisting = true } = {}) {
       Submission.deleteMany({}),
       Meeting.deleteMany({}),
       Notification.deleteMany({}),
+      MessageThread.deleteMany({}),
+      Message.deleteMany({}),
+      Classroom.deleteMany({}),
+      Assessment.deleteMany({}),
+      AssessmentSubmission.deleteMany({}),
     ]);
   }
 
@@ -42,6 +52,9 @@ async function seedDatabase({ clearExisting = true } = {}) {
       department: 'Computer Science',
       employeeId: 'FAC-101',
       designation: 'Associate Professor (AI & Systems)',
+      subjects: ['Distributed Systems', 'Cloud Architecture'],
+      assignedCohorts: ['2026-CS-A', '2026-CS-B'],
+      assignedMentor: null,
       avatarColor: '#0891b2',
     },
     {
@@ -52,6 +65,9 @@ async function seedDatabase({ clearExisting = true } = {}) {
       department: 'Computer Science',
       employeeId: 'FAC-102',
       designation: 'Professor (Distributed Computing)',
+      subjects: ['Systems Performance', 'Applied Machine Learning'],
+      assignedCohorts: ['2026-CS-A', '2026-CS-B'],
+      assignedMentor: null,
       avatarColor: '#059669',
     },
     {
@@ -62,6 +78,9 @@ async function seedDatabase({ clearExisting = true } = {}) {
       department: 'Electronics & IoT',
       employeeId: 'FAC-201',
       designation: 'Assistant Professor (Embedded Systems)',
+      subjects: ['Embedded IoT Architecture', 'Edge Telemetry'],
+      assignedCohorts: ['2026-EC-A'],
+      assignedMentor: null,
       avatarColor: '#7c3aed',
     },
   ];
@@ -113,6 +132,8 @@ async function seedDatabase({ clearExisting = true } = {}) {
   // 2. Create 4 Groups (3 Verified, 1 Pending Verification)
   const group1 = await Group.create({
     name: 'Apex Distributed Systems',
+    groupCode: 'TY-CS-PRJ-2026-3458',
+    subject: 'Distributed Systems',
     description: 'Building a fault-tolerant Raft consensus telemetry dashboard and distributed job scheduler.',
     department: 'Computer Science',
     batch: '2026-CS-A',
@@ -283,6 +304,7 @@ async function seedDatabase({ clearExisting = true } = {}) {
     feedback: 'Exceptional C4 diagrams and clear STRIDE threat mitigations. Well structured.',
     evaluatedBy: staff[0]._id,
     evaluatedAt: new Date(Date.now() - 1 * 86400000),
+    evaluationLocked: true,
     versions: [
       {
         versionNumber: 1,
@@ -389,6 +411,7 @@ async function seedDatabase({ clearExisting = true } = {}) {
     feedback: 'Adjusted evaluation based on interim lab notebook and approved medical leave.',
     evaluatedBy: staff[1]._id,
     evaluatedAt: new Date(Date.now() - 12 * 3600000),
+    evaluationLocked: true,
   });
 
   await Submission.create({
@@ -416,21 +439,49 @@ async function seedDatabase({ clearExisting = true } = {}) {
   const nextWeek = new Date(Date.now() + 4 * 86400000);
   nextWeek.setHours(11, 0, 0, 0);
 
+  const nextWeekAfternoon = new Date(nextWeek.getTime() + 2 * 3600000);
+
   const yesterday = new Date(Date.now() - 1 * 86400000);
   yesterday.setHours(16, 0, 0, 0);
+
+  await Meeting.create({
+    title: 'Department Capstone Calibration Sync',
+    agenda: 'Align faculty evaluation rubrics, cohort progress milestones, and mid-semester review schedules.',
+    scheduledAt: nextWeek,
+    durationMinutes: 45,
+    venueOrLink: 'https://meet.portal.edu/faculty-sync',
+    meetingType: 'ADMIN_STAFF',
+    subject: 'Academic Governance',
+    organizer: admin._id,
+    targetGroups: [],
+    attendees: [
+      { user: staff[0]._id, attendanceStatus: 'Pending', rsvpStatus: 'Pending', joined: false },
+      { user: staff[1]._id, attendanceStatus: 'Pending', rsvpStatus: 'Pending', joined: false },
+      { user: staff[2]._id, attendanceStatus: 'Pending', rsvpStatus: 'Pending', joined: false },
+    ],
+    status: 'Scheduled',
+    mom: {
+      discussionPoints: [],
+      actionItems: [],
+      summary: '',
+      momLocked: false,
+    },
+  });
 
   await Meeting.create({
     title: 'Sprint 2 Architecture & Milestone Review',
     agenda: 'Review Raft log compaction simulation progress, API error budgets, and upcoming deliverable timeline.',
     scheduledAt: tomorrow,
     durationMinutes: 45,
-    venueOrLink: 'Innovation Lab 302 / https://meet.portal.edu/apex-sprint2',
+    venueOrLink: 'https://meet.portal.edu/apex-sprint2',
+    meetingType: 'STAFF_STUDENT',
+    subject: 'Distributed Systems',
     organizer: staff[0]._id,
     targetGroups: [group1._id],
     attendees: [
-      { user: students[0]._id, rsvpStatus: 'Confirmed', joined: true, respondedAt: new Date() },
-      { user: students[1]._id, rsvpStatus: 'Reschedule Requested', joined: false, respondedAt: new Date() },
-      { user: students[2]._id, rsvpStatus: 'Pending', joined: false },
+      { user: students[0]._id, attendanceStatus: 'Present', rsvpStatus: 'Pending', joined: true },
+      { user: students[1]._id, attendanceStatus: 'Pending', rsvpStatus: 'Reschedule Requested', joined: false, respondedAt: new Date() },
+      { user: students[2]._id, attendanceStatus: 'Pending', rsvpStatus: 'Pending', joined: false },
     ],
     rescheduleRequests: [
       {
@@ -476,15 +527,17 @@ async function seedDatabase({ clearExisting = true } = {}) {
   await Meeting.create({
     title: 'NeuralDoc OCR Pipeline Kickoff',
     agenda: 'Align on dataset labeling guidelines, precision targets, and evaluation rubric.',
-    scheduledAt: nextWeek,
+    scheduledAt: nextWeekAfternoon,
     durationMinutes: 60,
-    venueOrLink: 'CS Seminar Room B / https://meet.portal.edu/neuraldoc',
+    venueOrLink: 'https://meet.portal.edu/neuraldoc',
+    meetingType: 'STAFF_STUDENT',
+    subject: 'Systems Performance',
     organizer: staff[1]._id,
     targetGroups: [group2._id],
     attendees: [
-      { user: students[3]._id, rsvpStatus: 'Confirmed', joined: false },
-      { user: students[4]._id, rsvpStatus: 'Confirmed', joined: false },
-      { user: students[5]._id, rsvpStatus: 'Pending', joined: false },
+      { user: students[3]._id, attendanceStatus: 'Pending', rsvpStatus: 'Pending', joined: false },
+      { user: students[4]._id, attendanceStatus: 'Pending', rsvpStatus: 'Pending', joined: false },
+      { user: students[5]._id, attendanceStatus: 'Pending', rsvpStatus: 'Pending', joined: false },
     ],
     status: 'Scheduled',
     mom: {
@@ -501,12 +554,14 @@ async function seedDatabase({ clearExisting = true } = {}) {
     scheduledAt: yesterday,
     durationMinutes: 30,
     venueOrLink: 'Boardroom 104',
+    meetingType: 'STAFF_STUDENT',
+    subject: 'Distributed Systems',
     organizer: staff[0]._id,
     targetGroups: [group1._id],
     attendees: [
-      { user: students[0]._id, rsvpStatus: 'Confirmed', joined: true },
-      { user: students[1]._id, rsvpStatus: 'Confirmed', joined: true },
-      { user: students[2]._id, rsvpStatus: 'Confirmed', joined: true },
+      { user: students[0]._id, attendanceStatus: 'Present', rsvpStatus: 'Pending', joined: true },
+      { user: students[1]._id, attendanceStatus: 'Present', rsvpStatus: 'Pending', joined: true },
+      { user: students[2]._id, attendanceStatus: 'Present', rsvpStatus: 'Pending', joined: true },
     ],
     status: 'Completed',
     mom: {
@@ -525,8 +580,6 @@ async function seedDatabase({ clearExisting = true } = {}) {
         },
       ],
       summary: 'Phase 1 formally approved with 92/100 score. Team cleared for implementation sprint.',
-      aiSummary:
-        'Executive MOM Summary for "Phase 1 Gate Review & Official Sign-off" (3/3 attendees joined). Key points covered: All 3 team members presented Phase 1 architecture diagrams and threat mitigations. Tracked 1 action item(s) (1 completed, 0 open).',
       momLocked: true,
       finalizedBy: staff[0]._id,
       finalizedAt: yesterday,
@@ -584,7 +637,156 @@ async function seedDatabase({ clearExisting = true } = {}) {
     },
   ]);
 
-  console.log('[Seed] Database populated: 1 Admin, 3 Staff, 15 Students, 4 Groups, 4 Tasks, 9 Submissions, 3 Meetings.');
+  // 7. Seed Google Classroom-Style Classrooms & Assessments
+  const classroom1 = await Classroom.create({
+    subjectName: 'Distributed Systems',
+    section: '2026-CS-A',
+    description: 'Consensus protocols, replication, fault tolerance, and distributed observability.',
+    joiningCode: '9A1HEC',
+    teacher: staff[0]._id,
+    enrolledStudents: [students[0]._id, students[1]._id, students[2]._id],
+    announcements: [
+      {
+        title: 'Week 4 Lecture Deck & Raft Paper Reference',
+        body: 'Review Sections 5.1–5.4 of the Raft extended paper before Friday\'s lab review.',
+        author: staff[0]._id,
+        authorName: staff[0].name,
+        attachments: [
+          {
+            filename: 'demo-placeholder.pdf',
+            originalName: 'Raft_Consensus_Notes.pdf',
+            mimeType: 'application/pdf',
+            size: 102400,
+            url: '/uploads/demo-placeholder.pdf',
+          },
+        ],
+      },
+    ],
+  });
+
+  const classroom2 = await Classroom.create({
+    subjectName: 'Systems Performance',
+    section: '2026-CS-A',
+    description: 'Profiling tail latency, lock-free queues, and kernel eBPF tracing.',
+    joiningCode: '7B2KMP',
+    teacher: staff[1]._id,
+    enrolledStudents: [students[0]._id, students[3]._id, students[4]._id],
+    announcements: [],
+  });
+
+  const assessment1 = await Assessment.create({
+    classroom: classroom1._id,
+    teacher: staff[0]._id,
+    title: 'Lab 2: Leader Election State Machine Diagram',
+    instructions: 'Attach a clean PDF or architecture archive showing term transitions, RequestVote RPC flow, and split-vote recovery.',
+    dueDate: futureDeadline1,
+    maxPoints: 50,
+    attachments: [
+      {
+        filename: 'demo-placeholder.pdf',
+        originalName: 'Lab2_Rubric_Spec.pdf',
+        mimeType: 'application/pdf',
+        size: 64500,
+        url: '/uploads/demo-placeholder.pdf',
+      },
+    ],
+    classComments: [
+      {
+        author: staff[0]._id,
+        authorName: staff[0].name,
+        authorRole: 'Staff',
+        text: 'Feel free to ask clarifying questions here or in private comments.',
+      },
+    ],
+  });
+
+  const assessment2 = await Assessment.create({
+    classroom: classroom1._id,
+    teacher: staff[0]._id,
+    title: 'Lab 1: RPC Heartbeat Wire Protocol',
+    instructions: 'Submit serialized AppendEntries payload definitions and timeout benchmark logs.',
+    dueDate: pastDeadline,
+    maxPoints: 25,
+  });
+
+  await AssessmentSubmission.create({
+    assessment: assessment1._id,
+    classroom: classroom1._id,
+    student: students[0]._id,
+    status: 'Assigned',
+  });
+  await AssessmentSubmission.create({
+    assessment: assessment1._id,
+    classroom: classroom1._id,
+    student: students[1]._id,
+    status: 'Turned In',
+    turnedInAt: new Date(Date.now() - 3600000),
+    files: [
+      {
+        filename: 'demo-placeholder.pdf',
+        originalName: 'Maya_Election_FSM.pdf',
+        mimeType: 'application/pdf',
+        size: 88200,
+        url: '/uploads/demo-placeholder.pdf',
+      },
+    ],
+  });
+  await AssessmentSubmission.create({
+    assessment: assessment1._id,
+    classroom: classroom1._id,
+    student: students[2]._id,
+    status: 'Assigned',
+  });
+
+  await AssessmentSubmission.create({
+    assessment: assessment2._id,
+    classroom: classroom1._id,
+    student: students[0]._id,
+    status: 'Turned In',
+    turnedInAt: new Date(Date.now() - 3 * 86400000),
+    files: [
+      {
+        filename: 'demo-placeholder.pdf',
+        originalName: 'Aarav_Lab1_Wire_Protocol.pdf',
+        mimeType: 'application/pdf',
+        size: 74200,
+        url: '/uploads/demo-placeholder.pdf',
+      },
+    ],
+  });
+  await AssessmentSubmission.create({
+    assessment: assessment2._id,
+    classroom: classroom1._id,
+    student: students[1]._id,
+    status: 'Assigned', // Past due -> shows in Missing tab!
+  });
+  await AssessmentSubmission.create({
+    assessment: assessment2._id,
+    classroom: classroom1._id,
+    student: students[2]._id,
+    status: 'Assigned',
+  });
+
+  // 8. Seed Initial Admin <-> Staff Message Thread
+  const thread1 = await MessageThread.create({
+    teacher: staff[0]._id,
+    admin: admin._id,
+    subject: 'Lab Allocation Request for Distributed Systems Cohort',
+    lastMessagePreview: 'Good afternoon Dr. Vance, could we reserve Innovation Lab 302 for Friday sprint reviews?',
+    lastMessageAt: new Date(Date.now() - 1800000),
+  });
+
+  await Message.create({
+    thread: thread1._id,
+    sender: staff[0]._id,
+    recipient: admin._id,
+    subject: 'Lab Allocation Request for Distributed Systems Cohort',
+    body: 'Good afternoon Dr. Vance, could we reserve Innovation Lab 302 for Friday sprint reviews? All 3 project teams are ready for hardware telemetry testing.',
+    status: 'delivered',
+    deliveredAt: new Date(Date.now() - 1790000),
+  });
+
+  console.log('[Seed] Database populated: 1 Admin, 3 Staff, 15 Students, 4 Groups, 4 Tasks, 9 Submissions, 4 Meetings, 2 Classrooms, 1 Message Thread.');
 }
 
 if (require.main === module) {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { UploadCloud, Award, Lock, FileText, Download, AlertTriangle } from 'lucide-react';
+import { UploadCloud, Award, Lock, Unlock, FileText, Download, AlertTriangle } from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -244,8 +244,22 @@ export function SubmissionsPage() {
                       <td style={{ textAlign: 'right' }}>
                         {isStaffOrAdmin ? (
                           <button type="button" className="btn btn--primary btn--sm" onClick={() => setEvalTarget(sub)}>
-                            {noFiles ? <Lock size={13} /> : <Award size={13} />}
-                            <span>{noFiles ? 'Reason-Lock' : 'Evaluate'}</span>
+                            {sub.evaluationLocked ? (
+                              <>
+                                <Unlock size={13} />
+                                <span>Unlock & Modify</span>
+                              </>
+                            ) : noFiles ? (
+                              <>
+                                <Lock size={13} />
+                                <span>Reason-Lock</span>
+                              </>
+                            ) : (
+                              <>
+                                <Award size={13} />
+                                <span>Evaluate</span>
+                              </>
+                            )}
                           </button>
                         ) : (
                           <button
@@ -273,7 +287,12 @@ export function SubmissionsPage() {
         open={Boolean(evalTarget)}
         onClose={() => setEvalTarget(null)}
         submission={evalTarget}
-        onSaved={() => loadData()}
+        onSaved={(updated) => {
+          if (updated) {
+            setEvalTarget(updated);
+          }
+          loadData();
+        }}
       />
 
       <SubmissionModal

@@ -13,28 +13,39 @@ import {
   PanelLeftOpen,
   Menu,
   GraduationCap,
+  MessageSquare,
+  School,
+  CheckSquare,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import { useSocket } from '../../context/SocketContext';
 import { api } from '../../services/api';
 import { NotificationDrawer } from './NotificationDrawer';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, roles: ['Admin', 'Staff', 'Student'] },
   { to: '/admin/users', label: 'Users & Mapping', icon: Users, roles: ['Admin'] },
-  { to: '/groups', label: 'Project Groups', icon: FolderKanban, roles: ['Admin', 'Staff', 'Student'] },
-  { to: '/tasks', label: 'Problem Statements', icon: ClipboardList, roles: ['Admin', 'Staff', 'Student'] },
-  { to: '/submissions', label: 'Submissions & Grades', icon: FileCheck2, roles: ['Admin', 'Staff', 'Student'] },
+  { to: '/classroom', label: 'Classroom', icon: School, roles: ['Staff'] },
+  { to: '/classroom', label: 'Enrolled Classrooms', icon: School, roles: ['Student'] },
+  { to: '/todo', label: 'To-Do', icon: CheckSquare, roles: ['Student'] },
+  { to: '/groups', label: 'Project Groups', icon: FolderKanban, roles: ['Staff', 'Student'] },
+  { to: '/tasks', label: 'Problem Statements', icon: ClipboardList, roles: ['Staff', 'Student'] },
+  { to: '/submissions', label: 'Submissions & Grades', icon: FileCheck2, roles: ['Staff', 'Student'] },
+  { to: '/messages', label: 'Messages', icon: MessageSquare, roles: ['Admin', 'Staff'], showUnreadBadge: true },
   { to: '/meetings', label: 'Meetings & MOM', icon: CalendarClock, roles: ['Admin', 'Staff', 'Student'] },
 ];
 
 const PAGE_META = {
-  '/': { title: 'Executive Workspace', subtitle: 'Real-time academic governance & project pulse' },
-  '/admin/users': { title: 'User Governance & Mentor Mapping', subtitle: 'Manage student/faculty directories, CSV imports & cohorts' },
-  '/groups': { title: 'Group Verification Engine', subtitle: 'Self-organized teams, peer invites & faculty verification' },
-  '/tasks': { title: 'Dual-Path Problem Statements', subtitle: 'Staff-assigned briefs & student-proposed capstone tracks' },
-  '/submissions': { title: 'Deliverables & Strict Evaluation', subtitle: 'Versioned submissions, live ratios & Reason-Lock grading' },
-  '/meetings': { title: 'Iterative Meetings & Collaborative MOM', subtitle: 'Schedules, student reschedule loops & locked meeting records' },
+  '/': { title: 'Executive Workspace', subtitle: 'Role-scoped academic governance & collaboration pulse' },
+  '/admin/users': { title: 'User Governance & Mentor Mapping', subtitle: 'Manage Student, Staff & Admin directories, CSV imports & cohorts' },
+  '/classroom': { title: 'Classroom & Study Materials', subtitle: 'Subject classrooms, joining codes, announcements & assessments' },
+  '/todo': { title: 'Student To-Do Hub', subtitle: 'Track Assigned, Missing, and Done assessments across enrolled classrooms' },
+  '/groups': { title: 'Project Groups & Guides', subtitle: 'Student-formed teams, unique group codes & faculty guide verification' },
+  '/tasks': { title: 'Dual-Path Problem Statements', subtitle: 'Teacher-assigned briefs & student-proposed capstone tracks' },
+  '/submissions': { title: 'Deliverables & Evaluation', subtitle: 'Versioned submissions, live ratios & Reason-Lock grading' },
+  '/messages': { title: 'Admin ↔ Staff Messaging', subtitle: 'Email-structured real-time threads, live presence & read receipts' },
+  '/meetings': { title: 'Meetings & Collaborative MOM', subtitle: 'Schedules, invitation links, reschedule loops & locked MOM records' },
 };
 
 function getInitials(name = '') {
@@ -49,12 +60,24 @@ function getInitials(name = '') {
 export function AppShell({ children }) {
   const { user, logout } = useAuth();
   const { addToast } = useToast();
+  const socketCtx = useSocket();
+  const socket = socketCtx?.socket;
+  const unreadMessages = socketCtx?.unreadMessages ?? 0;
+  const emitChatInactive = socketCtx?.emitChatInactive;
+
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+
+  // Enforce strict context-aware presence: if user leaves /messages, emit chat:inactive immediately
+  useEffect(() => {
+    if (!location.pathname.startsWith('/messages') && typeof emitChatInactive === 'function') {
+      emitChatInactive();
+    }
+  }, [location.pathname, emitChatInactive]);
 
   const fetchNotifications = useCallback(async () => {
     try {
@@ -71,6 +94,13 @@ export function AppShell({ children }) {
     const timer = setInterval(fetchNotifications, 15000);
     return () => clearInterval(timer);
   }, [fetchNotifications]);
+
+  useEffect(() => {
+    if (!socket) return;
+    const onNewNotif = () => fetchNotifications();
+    socket.on('notification:new', onNewNotif);
+    return () => socket.off('notification:new', onNewNotif);
+  }, [socket, fetchNotifications]);
 
   async function handleMarkRead(id) {
     try {
@@ -92,7 +122,8 @@ export function AppShell({ children }) {
   }
 
   const visibleLinks = NAV_ITEMS.filter((item) => Boolean(user?.role) && item.roles.includes(user.role));
-  const meta = PAGE_META[location.pathname] || PAGE_META['/'];
+  const matchedMetaKey = Object.keys(PAGE_META).find((k) => k !== '/' && location.pathname.startsWith(k)) || '/';
+  const meta = PAGE_META[matchedMetaKey] || PAGE_META['/'];
   const roleClass =
     user?.role === 'Admin'
       ? 'role-badge--admin'
@@ -130,7 +161,7 @@ export function AppShell({ children }) {
             const Icon = item.icon;
             return (
               <NavLink
-                key={item.to}
+                key={`${item.to}-${item.label}`}
                 to={item.to}
                 end={item.to === '/'}
                 onClick={() => setMobileOpen(false)}
@@ -138,7 +169,27 @@ export function AppShell({ children }) {
                 title={collapsed ? item.label : undefined}
               >
                 <Icon size={18} style={{ flexShrink: 0 }} />
-                <span className="sidebar__link-text">{item.label}</span>
+                <span className="sidebar__link-text" style={{ flex: 1 }}>{item.label}</span>
+                {item.showUnreadBadge && unreadMessages > 0 && (
+                  <span
+                    className="tabular-nums"
+                    style={{
+                      minWidth: 20,
+                      height: 20,
+                      padding: '0 6px',
+                      borderRadius: 999,
+                      background: '#4f46e5',
+                      color: '#fff',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    {unreadMessages}
+                  </span>
+                )}
               </NavLink>
             );
           })}
@@ -156,7 +207,10 @@ export function AppShell({ children }) {
             type="button"
             className="icon-btn"
             style={{ width: 32, height: 32, flexShrink: 0 }}
-            onClick={logout}
+            onClick={() => {
+              if (typeof emitChatInactive === 'function') emitChatInactive();
+              logout();
+            }}
             title="Sign out"
             aria-label="Sign out"
           >
@@ -185,8 +239,13 @@ export function AppShell({ children }) {
           <div className="topbar__right">
             <span className={`role-badge ${roleClass}`}>
               <span>{user?.role}</span>
-              {user?.rollNumber && <span className="tabular-nums">• {user.rollNumber}</span>}
-              {user?.employeeId && <span className="tabular-nums">• {user.employeeId}</span>}
+              <span>• {user?.name}</span>
+              {user?.role === 'Student' && user?.rollNumber && (
+                <span className="tabular-nums">• {user.rollNumber}</span>
+              )}
+              {user?.role !== 'Student' && user?.employeeId && (
+                <span className="tabular-nums">• {user.employeeId}</span>
+              )}
             </span>
 
             <button

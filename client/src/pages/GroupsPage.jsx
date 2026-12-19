@@ -1,11 +1,133 @@
-import { useCallback, useEffect, useState } from 'react';
-import { FolderPlus, CheckCircle2, XCircle, Users, SlidersHorizontal, Send } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  FolderPlus,
+  CheckCircle2,
+  XCircle,
+  Users,
+  SlidersHorizontal,
+  Send,
+  Search,
+  BookOpen,
+  ClipboardList,
+  Copy,
+  ArrowRight,
+} from 'lucide-react';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { StatusPill } from '../components/common/StatusPill';
 import { AnimatedModal } from '../components/common/AnimatedModal';
 import { EmptyState } from '../components/common/EmptyState';
+
+function FastStudentPicker({ students = [], selectedIds = [], onChange, excludeUserId = null }) {
+  const [query, setQuery] = useState('');
+
+  const availableStudents = useMemo(
+    () => (Array.isArray(students) ? students.filter((s) => s?._id !== excludeUserId) : []),
+    [students, excludeUserId]
+  );
+
+  const batches = useMemo(
+    () => [...new Set(availableStudents.map((s) => s?.batch).filter(Boolean))].sort(),
+    [availableStudents]
+  );
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return availableStudents;
+    return availableStudents.filter(
+      (s) =>
+        s?.name?.toLowerCase().includes(q) ||
+        s?.rollNumber?.toLowerCase().includes(q) ||
+        s?.batch?.toLowerCase().includes(q) ||
+        s?.department?.toLowerCase().includes(q)
+    );
+  }, [availableStudents, query]);
+
+  function toggleStudent(id) {
+    onChange(selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
+  }
+
+  function addCohort(batch) {
+    const cohortIds = availableStudents.filter((s) => s?.batch === batch).map((s) => s._id);
+    onChange([...new Set([...selectedIds, ...cohortIds])]);
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div className="search-box" style={{ flex: 1, minWidth: 180 }}>
+          <Search size={14} className="search-box__icon" />
+          <input
+            className="input"
+            placeholder="Search student by name, roll #, or batch..."
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
+        {selectedIds.length > 0 && (
+          <button type="button" className="btn btn--ghost btn--sm" onClick={() => onChange([])}>
+            Clear ({selectedIds.length})
+          </button>
+        )}
+      </div>
+
+      {batches.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+            Quick-add Cohort:
+          </span>
+          {batches.map((b) => {
+            const count = availableStudents.filter((s) => s?.batch === b).length;
+            return (
+              <button
+                key={b}
+                type="button"
+                className="btn btn--secondary btn--sm"
+                onClick={() => addCohort(b)}
+              >
+                + {b} ({count})
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div
+        style={{
+          maxHeight: 160,
+          overflowY: 'auto',
+          border: '1px solid var(--border)',
+          borderRadius: 10,
+          padding: 8,
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 6,
+          background: 'var(--bg-primary)',
+        }}
+      >
+        {filtered.length === 0 ? (
+          <span style={{ fontSize: 12.5, color: 'var(--text-muted)', padding: 6 }}>No matching students.</span>
+        ) : (
+          filtered.map((s) => {
+            const active = selectedIds.includes(s._id);
+            return (
+              <button
+                key={s._id}
+                type="button"
+                className={`btn btn--sm ${active ? 'btn--primary' : 'btn--secondary'}`}
+                onClick={() => toggleStudent(s._id)}
+              >
+                {s.name} ({s.rollNumber || s.batch})
+              </button>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function GroupsPage() {
   const { user } = useAuth();
@@ -16,30 +138,34 @@ export function GroupsPage() {
   const [statusFilter, setStatusFilter] = useState('All');
   const [loading, setLoading] = useState(true);
 
-  // Student create group modal
+  // Student create group modal (Student chooses their own Faculty Guide)
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState({
     name: '',
+    subject: 'Capstone Project',
     description: '',
     mentorId: '',
+    memberIds: [],
     invitedPeerIds: [],
     submitNow: true,
   });
 
-  // Staff verify/modify modal
+  // Teacher Verify / Modify modal (works BOTH pre-verification AND post-verification)
   const [inspectGroup, setInspectGroup] = useState(null);
+  const [modifyName, setModifyName] = useState('');
+  const [modifySubject, setModifySubject] = useState('');
+  const [modifyDescription, setModifyDescription] = useState('');
   const [modifyMemberIds, setModifyMemberIds] = useState([]);
   const [modifyLeaderId, setModifyLeaderId] = useState('');
-  const [modifyMentorId, setModifyMentorId] = useState('');
   const [staffRemarks, setStaffRemarks] = useState('');
 
-  const isStaffOrAdmin = ['Admin', 'Staff'].includes(user?.role);
+  const isStaff = user?.role === 'Staff';
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [gRes, sRes, fRes] = await Promise.all([
-        api.get(`/groups${statusFilter !== 'All' ? `?status=${encodeURIComponent(statusFilter)}` : ''}`),
+        api.get('/groups'),
         api.get('/auth/directory?role=Student'),
         api.get('/auth/directory?role=Staff'),
       ]);
@@ -47,40 +173,84 @@ export function GroupsPage() {
       setStudents(Array.isArray(sRes?.users) ? sRes.users : []);
       setStaffList(Array.isArray(fRes?.users) ? fRes.users : []);
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to load groups.', 'error');
     } finally {
       setLoading(false);
     }
-  }, [statusFilter, addToast]);
+  }, [addToast]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
+  const safeGroups = Array.isArray(groups) ? groups : [];
+  const safeStudents = Array.isArray(students) ? students : [];
+  const safeStaffList = Array.isArray(staffList) ? staffList : [];
+
+  const statusCounts = useMemo(
+    () => ({
+      All: safeGroups.length,
+      'Pending Verification': safeGroups.filter((g) => g?.status === 'Pending Verification').length,
+      Verified: safeGroups.filter((g) => g?.status === 'Verified').length,
+      Rejected: safeGroups.filter((g) => g?.status === 'Rejected').length,
+    }),
+    [safeGroups]
+  );
+
+  const filteredGroups = useMemo(() => {
+    if (statusFilter === 'All') return safeGroups;
+    return safeGroups.filter((g) => g?.status === statusFilter);
+  }, [safeGroups, statusFilter]);
+
   function openInspect(g) {
+    const memberIds = (g?.members || []).map((m) => m?._id ?? m);
     setInspectGroup(g);
-    setModifyMemberIds((g.members || []).map((m) => m._id));
-    setModifyLeaderId(g.leader?._id || '');
-    setModifyMentorId(g.mentor?._id || '');
-    setStaffRemarks(g.staffRemarks || '');
+    setModifyName(g?.name || '');
+    setModifySubject(g?.subject || 'Capstone Project');
+    setModifyDescription(g?.description || '');
+    setModifyMemberIds(memberIds);
+    setModifyLeaderId(g?.leader?._id ?? memberIds[0] ?? '');
+    setStaffRemarks(g?.staffRemarks || '');
+  }
+
+  function handleModifyMembersChange(nextIds) {
+    setModifyMemberIds(nextIds);
+    if (!nextIds.includes(modifyLeaderId)) {
+      setModifyLeaderId(nextIds[0] || '');
+    }
   }
 
   async function handleCreateGroup(e) {
     e.preventDefault();
     try {
       await api.post('/groups', {
-        ...createForm,
-        mentorId: createForm.mentorId || user?.assignedMentor?._id || null,
+        name: createForm.name,
+        subject: createForm.subject,
+        description: createForm.description,
+        mentorId: createForm.mentorId || safeStaffList[0]?._id,
+        memberIds: createForm.memberIds,
+        invitedPeerIds: createForm.invitedPeerIds,
+        submitNow: createForm.submitNow,
       });
       addToast(
-        createForm.submitNow ? 'Project group created & submitted for staff verification!' : 'Draft group saved.',
+        createForm.submitNow
+          ? 'Project group created & verification request sent to your selected Faculty Guide!'
+          : 'Draft group saved.',
         'success'
       );
       setCreateOpen(false);
-      setCreateForm({ name: '', description: '', mentorId: '', invitedPeerIds: [], submitNow: true });
+      setCreateForm({
+        name: '',
+        subject: 'Capstone Project',
+        description: '',
+        mentorId: '',
+        memberIds: [],
+        invitedPeerIds: [],
+        submitNow: true,
+      });
       loadData();
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to create group.', 'error');
     }
   }
 
@@ -90,28 +260,30 @@ export function GroupsPage() {
       addToast(action === 'accept' ? 'Joined project group!' : 'Invitation declined.', 'info');
       loadData();
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to respond to invite.', 'error');
     }
   }
 
   async function handleSubmitForVerification(groupId) {
     try {
       await api.post(`/groups/${groupId}/submit`, {});
-      addToast('Group submitted for faculty verification.', 'success');
+      addToast('Group submitted to Faculty Guide for verification.', 'success');
       loadData();
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to submit group.', 'error');
     }
   }
 
-  async function handleStaffDecision(action) {
+  async function handleTeacherDecision(action) {
     if (!inspectGroup) return;
     try {
       await api.patch(`/groups/${inspectGroup._id}/verify`, {
         action,
+        name: modifyName,
+        subject: modifySubject,
+        description: modifyDescription,
         memberIds: modifyMemberIds,
         leaderId: modifyLeaderId,
-        mentorId: modifyMentorId || null,
         staffRemarks,
       });
       addToast(
@@ -119,43 +291,46 @@ export function GroupsPage() {
           ? 'Group verified!'
           : action === 'reject'
           ? 'Group rejected with remarks.'
-          : 'Group roster modified.',
+          : 'Group details & roster updated.',
         'success'
       );
       setInspectGroup(null);
       loadData();
     } catch (err) {
-      addToast(err.message, 'error');
+      addToast(err?.message || 'Failed to update group.', 'error');
     }
   }
 
-  function toggleArrayId(list, setList, id) {
-    const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
-    setList(next);
-    if (modifyLeaderId === id && !next.includes(id)) {
-      setModifyLeaderId(next[0] || '');
-    }
+  function copyGroupCode(code) {
+    navigator.clipboard?.writeText(code);
+    addToast(`Copied group code "${code}"`, 'info');
   }
-
-  const safeGroups = Array.isArray(groups) ? groups : [];
-  const safeStudents = Array.isArray(students) ? students : [];
-  const safeStaffList = Array.isArray(staffList) ? staffList : [];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div className="page-header">
         <div>
-          <h2 className="page-header__title">Project Groups & Verification</h2>
+          <h2 className="page-header__title">Project Groups</h2>
           <p className="page-header__desc">
-            {isStaffOrAdmin
-              ? 'Inspect student-formed teams, modify rosters if needed, and verify or reject groups.'
-              : 'Create a self-organized project group, invite peers, and submit for faculty verification.'}
+            {isStaff
+              ? 'Review, verify, and modify project groups where students selected you as their Internal Guide.'
+              : 'Create a project group, choose your Faculty Guide, and open your team workspace.'}
           </p>
         </div>
         <div className="page-header__actions">
           {user?.role === 'Student' && (
-            <button type="button" className="btn btn--primary" onClick={() => setCreateOpen(true)}>
-              <FolderPlus size={15} /> Form New Group
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => {
+                setCreateForm((prev) => ({
+                  ...prev,
+                  mentorId: prev.mentorId || safeStaffList[0]?._id || '',
+                }));
+                setCreateOpen(true);
+              }}
+            >
+              <FolderPlus size={15} /> Create Project Group
             </button>
           )}
         </div>
@@ -170,7 +345,7 @@ export function GroupsPage() {
               className={`tab-btn ${statusFilter === tab ? 'tab-btn--active' : ''}`}
               onClick={() => setStatusFilter(tab)}
             >
-              {tab}
+              {tab} ({statusCounts[tab] ?? 0})
             </button>
           ))}
         </div>
@@ -180,23 +355,24 @@ export function GroupsPage() {
         <div className="card" style={{ padding: 24 }}>
           <div className="skeleton-line" />
         </div>
-      ) : safeGroups.length === 0 ? (
+      ) : filteredGroups.length === 0 ? (
         <div className="card">
           <EmptyState
             icon={Users}
             title="No project groups found"
             description={
-              user?.role === 'Student'
-                ? 'Form a new project group and invite peers to begin collaborating.'
-                : 'No groups match the selected verification filter.'
+              isStaff
+                ? 'Groups where students select you as their Faculty Guide will appear here.'
+                : 'Create a project group and select your Faculty Guide to begin.'
             }
           />
         </div>
       ) : (
         <div className="grid-2">
-          {safeGroups.map((g) => {
+          {filteredGroups.map((g) => {
             const members = Array.isArray(g?.members) ? g.members : [];
             const invitedPeers = Array.isArray(g?.invitedPeers) ? g.invitedPeers : [];
+            const linkedTasks = Array.isArray(g?.linkedTasks) ? g.linkedTasks : [];
             const isInvited = invitedPeers.some((p) => (p?._id ?? p) === user?._id);
             const isMember = members.some((m) => (m?._id ?? m) === user?._id) || (g?.leader?._id ?? g?.leader) === user?._id;
             const canSubmit = user?.role === 'Student' && isMember && ['Draft', 'Rejected'].includes(g?.status);
@@ -205,9 +381,24 @@ export function GroupsPage() {
               <div key={g._id} className="card card--interactive" style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
                   <div>
-                    <h3 style={{ fontSize: 16, fontWeight: 700 }}>{g.name}</h3>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
+                      <span className="status-pill status-pill--indigo">{g.subject || 'Capstone Project'}</span>
+                      {g.groupCode && (
+                        <button
+                          type="button"
+                          onClick={() => copyGroupCode(g.groupCode)}
+                          className="btn btn--ghost btn--sm tabular-nums"
+                          style={{ padding: '2px 8px', fontSize: 11.5, border: '1px solid var(--border)' }}
+                          title="Copy Group Code"
+                        >
+                          <span>{g.groupCode}</span>
+                          <Copy size={11} />
+                        </button>
+                      )}
+                    </div>
+                    <h3 style={{ fontSize: 17, fontWeight: 700 }}>{g.name}</h3>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 2 }}>
-                      {g.department} • Cohort {g.batch} {g.mentor ? `• Mentor: ${g.mentor.name}` : ''}
+                      {g.department} • Cohort {g.batch} • {members.length} Member(s)
                     </div>
                   </div>
                   <StatusPill status={g.status} />
@@ -215,66 +406,107 @@ export function GroupsPage() {
 
                 {g.description && <p style={{ fontSize: 13.5, color: 'var(--text-secondary)' }}>{g.description}</p>}
 
-                <div>
-                  <div style={{ fontSize: 11.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 8 }}>
-                    Confirmed Members ({g.members?.length || 0})
+                {/* Internal Guide / Faculty Mentor & Team Lead Summary */}
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 10,
+                    background: 'var(--primary-soft)',
+                    border: '1px solid var(--primary-border)',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                    gap: 8,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                      Internal Guide
+                    </div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--primary)', display: 'flex', alignItems: 'center', gap: 5 }}>
+                      <BookOpen size={13} /> {g.mentor?.name || 'Unselected'}
+                    </div>
                   </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                    {(g.members || []).map((m) => (
-                      <div
-                        key={m._id}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '4px 10px',
-                          borderRadius: 999,
-                          background: 'var(--bg-primary)',
-                          border: '1px solid var(--border)',
-                          fontSize: 12.5,
-                        }}
-                      >
-                        <span style={{ fontWeight: 600 }}>{m.name}</span>
-                        {g.leader?._id === m._id && (
-                          <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--primary)' }}>LEADER</span>
-                        )}
-                      </div>
-                    ))}
+                  <div>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)' }}>
+                      Team Lead
+                    </div>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--text-main)' }}>
+                      {g.leader?.name || '—'}
+                    </div>
                   </div>
                 </div>
 
-                {(g.invitedPeers || []).length > 0 && (
-                  <div style={{ fontSize: 12, color: 'var(--amber-text)' }}>
-                    Pending Invites: {g.invitedPeers.map((p) => p.name).join(', ')}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {members.map((m) => (
+                    <span
+                      key={m._id}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        padding: '3px 9px',
+                        borderRadius: 999,
+                        background: 'var(--bg-primary)',
+                        border: '1px solid var(--border)',
+                        fontSize: 12,
+                      }}
+                    >
+                      <span style={{ fontWeight: 600 }}>{m.name}</span>
+                      {g.leader?._id === m._id && (
+                        <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--primary)' }}>LEAD</span>
+                      )}
+                    </span>
+                  ))}
+                </div>
+
+                {linkedTasks.length > 0 && (
+                  <div style={{ padding: '8px 12px', borderRadius: 10, background: 'var(--bg-primary)', border: '1px solid var(--border)', fontSize: 12.5 }}>
+                    <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
+                      <ClipboardList size={12} /> Problem Statement
+                    </div>
+                    {linkedTasks.map((t) => (
+                      <div key={t._id}>
+                        <strong>{t.title}</strong> ({t.proposalStatus})
+                      </div>
+                    ))}
                   </div>
                 )}
 
                 {g.staffRemarks && (
                   <div style={{ padding: '8px 12px', borderRadius: 8, background: 'var(--bg-subtle)', fontSize: 12.5 }}>
-                    <strong>Faculty Remarks:</strong> {g.staffRemarks}
+                    <strong>Guide Remarks:</strong> {g.staffRemarks}
                   </div>
                 )}
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 'auto', paddingTop: 6 }}>
-                  {isInvited && (
-                    <>
-                      <button type="button" className="btn btn--emerald btn--sm" onClick={() => handleInviteAction(g._id, 'accept')}>
-                        Accept Invite
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 'auto', paddingTop: 8, borderTop: '1px solid var(--border)', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {isInvited && (
+                      <>
+                        <button type="button" className="btn btn--emerald btn--sm" onClick={() => handleInviteAction(g._id, 'accept')}>
+                          Accept Invite
+                        </button>
+                        <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleInviteAction(g._id, 'decline')}>
+                          Decline
+                        </button>
+                      </>
+                    )}
+                    {canSubmit && (
+                      <button type="button" className="btn btn--primary btn--sm" onClick={() => handleSubmitForVerification(g._id)}>
+                        <Send size={13} /> Resubmit
                       </button>
-                      <button type="button" className="btn btn--secondary btn--sm" onClick={() => handleInviteAction(g._id, 'decline')}>
-                        Decline
+                    )}
+                    {isStaff && (
+                      <button type="button" className="btn btn--secondary btn--sm" onClick={() => openInspect(g)}>
+                        <SlidersHorizontal size={13} /> {g.status === 'Verified' ? 'Modify Group' : 'Verify / Modify'}
                       </button>
-                    </>
-                  )}
-                  {canSubmit && (
-                    <button type="button" className="btn btn--primary btn--sm" onClick={() => handleSubmitForVerification(g._id)}>
-                      <Send size={13} /> Submit for Verification
-                    </button>
-                  )}
-                  {isStaffOrAdmin && (
-                    <button type="button" className="btn btn--secondary btn--sm" onClick={() => openInspect(g)}>
-                      <SlidersHorizontal size={13} /> Inspect / Verify / Modify
-                    </button>
+                    )}
+                  </div>
+
+                  {(isStaff || isMember) && (
+                    <Link to={`/groups/${g._id}`} className="btn btn--primary btn--sm">
+                      <span>PROCEED</span>
+                      <ArrowRight size={13} />
+                    </Link>
                   )}
                 </div>
               </div>
@@ -287,110 +519,114 @@ export function GroupsPage() {
       <AnimatedModal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Form Self-Organized Project Group"
-        subtitle="Invite peers and submit your team to faculty for verification"
+        wide
+        title="Create Project Group"
+        subtitle="Select your team members and choose your Faculty Guide for verification"
         footer={
           <>
             <button type="button" className="btn btn--secondary" onClick={() => setCreateOpen(false)}>
               Cancel
             </button>
             <button type="submit" form="create-group-form" className="btn btn--primary">
-              {createForm.submitNow ? 'Create & Submit for Verification' : 'Save Draft'}
+              {createForm.submitNow ? 'Create & Request Verification' : 'Save Draft'}
             </button>
           </>
         }
       >
         <form id="create-group-form" onSubmit={handleCreateGroup} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <div className="form-field">
-            <label className="form-label">Group Name *</label>
-            <input
-              className="input"
-              required
-              placeholder="e.g. Distributed Vision Team"
-              value={createForm.name}
-              onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-            />
+          <div className="form-grid">
+            <div className="form-field">
+              <label className="form-label">Group / Project Title *</label>
+              <input
+                className="input"
+                required
+                placeholder="e.g. Distributed Vision Team"
+                value={createForm.name}
+                onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+              />
+            </div>
+            <div className="form-field">
+              <label className="form-label">Subject / Track *</label>
+              <input
+                className="input"
+                required
+                placeholder="e.g. Distributed Systems"
+                value={createForm.subject}
+                onChange={(e) => setCreateForm({ ...createForm, subject: e.target.value })}
+              />
+            </div>
           </div>
+
           <div className="form-field">
-            <label className="form-label">Project Focus / Description</label>
-            <textarea
-              className="textarea"
-              placeholder="Briefly describe your proposed domain and team strengths..."
-              value={createForm.description}
-              onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
-            />
-          </div>
-          <div className="form-field">
-            <label className="form-label">Preferred Faculty Mentor</label>
+            <label className="form-label">Select Faculty Guide (Internal Guide) *</label>
             <select
               className="select"
+              required
               value={createForm.mentorId}
               onChange={(e) => setCreateForm({ ...createForm, mentorId: e.target.value })}
             >
-              <option value="">Use Assigned Mentor ({user?.assignedMentor?.name || 'Auto'})</option>
+              <option value="">-- Choose Your Faculty Guide --</option>
               {safeStaffList.map((s) => (
                 <option key={s._id} value={s._id}>
-                  {s.name} ({s.department})
+                  {s.name} ({s.department}){Array.isArray(s.subjects) && s.subjects.length > 0 ? ` — ${s.subjects.join(', ')}` : ''}
                 </option>
               ))}
             </select>
           </div>
+
           <div className="form-field">
-            <label className="form-label">Invite Peers ({createForm.invitedPeerIds.length} selected)</label>
-            <div style={{ maxHeight: 150, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 10, padding: 8, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-              {safeStudents
-                .filter((s) => s._id !== user?._id)
-                .map((s) => {
-                  const selected = createForm.invitedPeerIds.includes(s._id);
-                  return (
-                    <button
-                      key={s._id}
-                      type="button"
-                      className={`btn btn--sm ${selected ? 'btn--primary' : 'btn--secondary'}`}
-                      onClick={() =>
-                        setCreateForm({
-                          ...createForm,
-                          invitedPeerIds: selected
-                            ? createForm.invitedPeerIds.filter((id) => id !== s._id)
-                            : [...createForm.invitedPeerIds, s._id],
-                        })
-                      }
-                    >
-                      {s.name} ({s.rollNumber || s.department})
-                    </button>
-                  );
-                })}
-            </div>
+            <label className="form-label">Project Focus / Description</label>
+            <textarea
+              className="textarea"
+              placeholder="Briefly describe your project scope and team roles..."
+              value={createForm.description}
+              onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
+            />
           </div>
+
+          <div className="form-field">
+            <label className="form-label">Add Group Members ({createForm.memberIds.length} peers selected)</label>
+            <FastStudentPicker
+              students={safeStudents}
+              selectedIds={createForm.memberIds}
+              excludeUserId={user?._id}
+              onChange={(ids) => setCreateForm({ ...createForm, memberIds: ids })}
+            />
+          </div>
+
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, fontWeight: 500 }}>
             <input
               type="checkbox"
               checked={createForm.submitNow}
               onChange={(e) => setCreateForm({ ...createForm, submitNow: e.target.checked })}
             />
-            Submit immediately for Staff Verification
+            Send verification request to selected Faculty Guide immediately
           </label>
         </form>
       </AnimatedModal>
 
-      {/* Staff Verify / Modify / Reject Modal */}
+      {/* Teacher Verify & Post-Verification Modify Modal (NO Admin lock) */}
       <AnimatedModal
         open={Boolean(inspectGroup)}
         onClose={() => setInspectGroup(null)}
         wide
-        title={`Staff Verification — ${inspectGroup?.name || ''}`}
-        subtitle="Inspect members, adjust team roster or mentor, and verify or reject"
+        title={`Guide Review & Edit — ${inspectGroup?.name || ''}`}
+        subtitle={`Group Code: ${inspectGroup?.groupCode || ''} • You can modify members, Team Lead, and details before or after verification`}
         footer={
           <>
-            <button type="button" className="btn btn--rose" onClick={() => handleStaffDecision('reject')}>
-              <XCircle size={15} /> Reject
+            {inspectGroup?.status !== 'Verified' && (
+              <button type="button" className="btn btn--rose" onClick={() => handleTeacherDecision('reject')}>
+                <XCircle size={15} /> Reject
+              </button>
+            )}
+            <button type="button" className="btn btn--secondary" onClick={() => handleTeacherDecision('modify')}>
+              Save Changes
             </button>
-            <button type="button" className="btn btn--secondary" onClick={() => handleStaffDecision('modify')}>
-              Save Member Modifications
-            </button>
-            <button type="button" className="btn btn--emerald" onClick={() => handleStaffDecision('verify')}>
-              <CheckCircle2 size={15} /> Verify Group
-            </button>
+            {inspectGroup?.status !== 'Verified' && (
+              <button type="button" className="btn btn--emerald" onClick={() => handleTeacherDecision('verify')}>
+                <CheckCircle2 size={15} /> Verify Group
+              </button>
+            )}
           </>
         }
       >
@@ -398,51 +634,51 @@ export function GroupsPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div className="form-grid">
               <div className="form-field">
-                <label className="form-label">Team Leader</label>
+                <label className="form-label">Group Title</label>
+                <input className="input" value={modifyName} onChange={(e) => setModifyName(e.target.value)} />
+              </div>
+              <div className="form-field">
+                <label className="form-label">Subject / Track</label>
+                <input className="input" value={modifySubject} onChange={(e) => setModifySubject(e.target.value)} />
+              </div>
+              <div className="form-field">
+                <label className="form-label">Team Lead</label>
                 <select className="select" value={modifyLeaderId} onChange={(e) => setModifyLeaderId(e.target.value)}>
                   {safeStudents
                     .filter((s) => modifyMemberIds.includes(s._id))
                     .map((s) => (
                       <option key={s._id} value={s._id}>
-                        {s.name}
+                        {s.name} ({s.rollNumber})
                       </option>
                     ))}
                 </select>
               </div>
               <div className="form-field">
-                <label className="form-label">Assigned Faculty Mentor</label>
-                <select className="select" value={modifyMentorId} onChange={(e) => setModifyMentorId(e.target.value)}>
-                  <option value="">-- Unassigned --</option>
-                  {safeStaffList.map((s) => (
-                    <option key={s._id} value={s._id}>
-                      {s.name} ({s.department})
-                    </option>
-                  ))}
-                </select>
+                <label className="form-label">Internal Guide</label>
+                <input className="input" disabled value={inspectGroup.mentor?.name || user?.name} />
               </div>
             </div>
 
             <div className="form-field">
-              <label className="form-label">Modify Group Members ({modifyMemberIds.length} active)</label>
-              <div style={{ maxHeight: 170, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 10, padding: 10, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                {safeStudents.map((s) => {
-                  const active = modifyMemberIds.includes(s._id);
-                  return (
-                    <button
-                      key={s._id}
-                      type="button"
-                      className={`btn btn--sm ${active ? 'btn--primary' : 'btn--secondary'}`}
-                      onClick={() => toggleArrayId(modifyMemberIds, setModifyMemberIds, s._id)}
-                    >
-                      {s.name} ({s.rollNumber || s.batch})
-                    </button>
-                  );
-                })}
-              </div>
+              <label className="form-label">Group Members ({modifyMemberIds.length} active)</label>
+              <FastStudentPicker
+                students={safeStudents}
+                selectedIds={modifyMemberIds}
+                onChange={handleModifyMembersChange}
+              />
             </div>
 
             <div className="form-field">
-              <label className="form-label">Verification Remarks</label>
+              <label className="form-label">Description</label>
+              <textarea
+                className="textarea"
+                value={modifyDescription}
+                onChange={(e) => setModifyDescription(e.target.value)}
+              />
+            </div>
+
+            <div className="form-field">
+              <label className="form-label">Guide Remarks</label>
               <textarea
                 className="textarea"
                 placeholder="Notes for the student team..."

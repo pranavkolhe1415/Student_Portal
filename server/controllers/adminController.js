@@ -1,40 +1,55 @@
 const { parse } = require('csv-parse/sync');
 const User = require('../models/User');
-const Group = require('../models/Group');
-const Task = require('../models/Task');
-const Submission = require('../models/Submission');
-const Meeting = require('../models/Meeting');
+const Message = require('../models/Message');
 const { notifyUsers } = require('../services/notificationService');
 
 const AVATAR_COLORS = ['#4f46e5', '#0891b2', '#059669', '#d97706', '#7c3aed', '#e11d48'];
+
+function parseStringList(val) {
+  if (Array.isArray(val)) return val.map((s) => String(s).trim()).filter(Boolean);
+  if (typeof val === 'string') {
+    return val
+      .split(/[,;]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
+function sanitizeUserResponse(doc) {
+  if (!doc) return doc;
+  const obj = typeof doc.toObject === 'function' ? doc.toObject() : { ...doc };
+  delete obj.password;
+  if (obj.role !== 'Student') {
+    obj.assignedMentor = null;
+  }
+  return obj;
+}
 
 async function getOverview(req, res, next) {
   try {
     const [
       totalStudents,
       activeStudents,
+      inactiveStudents,
       totalFaculty,
       activeFaculty,
-      totalGroups,
-      verifiedGroups,
-      pendingGroups,
-      totalTasks,
-      pendingProposals,
-      submissions,
-      upcomingMeetings,
+      inactiveFaculty,
+      unreadStaffMessages,
+      recentUsers,
       departmentStats,
     ] = await Promise.all([
       User.countDocuments({ role: 'Student' }),
       User.countDocuments({ role: 'Student', isActive: true }),
+      User.countDocuments({ role: 'Student', isActive: false }),
       User.countDocuments({ role: 'Staff' }),
       User.countDocuments({ role: 'Staff', isActive: true }),
-      Group.countDocuments(),
-      Group.countDocuments({ status: 'Verified' }),
-      Group.countDocuments({ status: 'Pending Verification' }),
-      Task.countDocuments({ proposalStatus: { $in: ['Active', 'Approved'] } }),
-      Task.countDocuments({ pathType: 'Student-Proposed', proposalStatus: 'Pending Review' }),
-      Submission.find().select('status marks'),
-      Meeting.countDocuments({ scheduledAt: { $gte: new Date() }, status: { $ne: 'Cancelled' } }),
+      User.countDocuments({ role: 'Staff', isActive: false }),
+      Message.countDocuments({ recipient: req.user._id, status: { $ne: 'read' } }),
+      User.find({ role: { $in: ['Student', 'Staff', 'Admin'] } })
+        .select('name email role department employeeId rollNumber isActive lastActiveAt createdAt updatedAt')
+        .sort({ updatedAt: -1 })
+        .limit(8),
       User.aggregate([
         { $match: { role: { $in: ['Student', 'Staff'] } } },
         {
@@ -48,27 +63,16 @@ async function getOverview(req, res, next) {
       ]),
     ]);
 
-    const totalSubmissions = submissions.length;
-    const completedSubmissions = submissions.filter((s) =>
-      ['Submitted', 'Late Submitted', 'Evaluated'].includes(s.status)
-    ).length;
-    const submissionRatio = totalSubmissions > 0 ? Math.round((completedSubmissions / totalSubmissions) * 100) : 0;
-
     res.json({
       overview: {
         totalStudents,
         activeStudents,
+        inactiveStudents,
         totalFaculty,
         activeFaculty,
-        totalGroups,
-        verifiedGroups,
-        pendingGroups,
-        ongoingProjects: totalTasks,
-        pendingProposals,
-        totalSubmissions,
-        completedSubmissions,
-        submissionRatio,
-        upcomingMeetings,
+        inactiveFaculty,
+        unreadStaffMessages,
+        recentUsers,
         departmentStats,
       },
     });
@@ -93,10 +97,10 @@ async function listUsers(req, res, next) {
 
     const users = await User.find(filter)
       .select('-password')
-      .populate('assignedMentor', 'name email department')
+      .populate('assignedMentor', 'name email department subjects')
       .sort({ createdAt: -1 });
 
-    res.json({ users });
+    res.json({ users: users.map(sanitizeUserResponse) });
   } catch (err) {
     next(err);
   }
@@ -104,23 +108,49 @@ async function listUsers(req, res, next) {
 
 async function createUser(req, res, next) {
   try {
-    const { name, email, password, role, department, rollNumber, employeeId, batch, designation, assignedMentor } = req.body;
-    const user = await User.create({
+    const {
       name,
       email,
-      password: password || 'Portal@123',
+      password,
+      initialPassword,
       role,
       department,
-      rollNumber: role === 'Student' ? rollNumber : undefined,
-      employeeId: role !== 'Student' ? employeeId : undefined,
+      rollNumber,
+      employeeId,
+      batch,
+      designation,
+      assignedMentor,
+      subjects,
+      assignedCohorts,
+    } = req.body;
+
+    const rawPassword = String(password || initialPassword || 'Portal@123').trim();
+    if (rawPassword.length < 6) {
+      return res.status(400).json({ message: 'Initial password must be at least 6 characters.' });
+    }
+
+    const isStudent = role === 'Student';
+    const user = await User.create({
+      name: String(name || '').trim(),
+      email: String(email || '').toLowerCase().trim(),
+      password: rawPassword,
+      role,
+      department: String(department || '').trim(),
+      rollNumber: isStudent ? (rollNumber?.trim() || undefined) : undefined,
+      employeeId: !isStudent ? (employeeId?.trim() || undefined) : undefined,
       batch: batch || '2026-A',
-      designation: designation || (role === 'Staff' ? 'Faculty Mentor' : 'Undergraduate'),
-      assignedMentor: assignedMentor || null,
+      designation: designation || (role === 'Staff' ? 'Faculty Mentor' : isStudent ? 'Undergraduate' : 'Administrator'),
+      subjects: role === 'Staff' ? parseStringList(subjects) : [],
+      assignedCohorts: role === 'Staff' ? parseStringList(assignedCohorts) : [],
+      assignedMentor: isStudent ? (assignedMentor || null) : null,
+      lastActiveAt: new Date(),
       avatarColor: AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)],
     });
 
-    const populated = await User.findById(user._id).select('-password').populate('assignedMentor', 'name email');
-    res.status(201).json({ user: populated });
+    const populated = await User.findById(user._id)
+      .select('-password')
+      .populate('assignedMentor', 'name email department subjects');
+    res.status(201).json({ user: sanitizeUserResponse(populated) });
   } catch (err) {
     next(err);
   }
@@ -129,17 +159,81 @@ async function createUser(req, res, next) {
 async function updateUser(req, res, next) {
   try {
     const { id } = req.params;
-    const updates = { ...req.body };
-    delete updates.password;
-
-    const user = await User.findByIdAndUpdate(id, updates, { new: true, runValidators: true })
-      .select('-password')
-      .populate('assignedMentor', 'name email department');
-
-    if (!user) {
+    const existing = await User.findById(id).select('+password');
+    if (!existing) {
       return res.status(404).json({ message: 'User not found.' });
     }
-    res.json({ user });
+
+    const {
+      name,
+      email,
+      password,
+      initialPassword,
+      role,
+      department,
+      rollNumber,
+      employeeId,
+      batch,
+      designation,
+      assignedMentor,
+      subjects,
+      assignedCohorts,
+      isActive,
+    } = req.body;
+
+    const effectiveRole = role || existing.role;
+    const isStudent = effectiveRole === 'Student';
+
+    if (name !== undefined) existing.name = String(name).trim();
+    if (email !== undefined) existing.email = String(email).toLowerCase().trim();
+    if (role !== undefined) existing.role = role;
+    if (department !== undefined) existing.department = String(department).trim();
+    if (batch !== undefined) existing.batch = batch;
+    if (designation !== undefined) existing.designation = designation;
+
+    const newPwd = String(password || initialPassword || '').trim();
+    if (newPwd) {
+      if (newPwd.length < 6) {
+        return res.status(400).json({ message: 'Password must be at least 6 characters.' });
+      }
+      existing.password = newPwd;
+    }
+
+    if (!isStudent) {
+      existing.assignedMentor = null;
+      existing.rollNumber = undefined;
+      if (employeeId !== undefined) {
+        existing.employeeId = String(employeeId).trim() || undefined;
+      }
+      if (effectiveRole === 'Staff') {
+        if (subjects !== undefined) existing.subjects = parseStringList(subjects);
+        if (assignedCohorts !== undefined) existing.assignedCohorts = parseStringList(assignedCohorts);
+      } else {
+        existing.subjects = [];
+        existing.assignedCohorts = [];
+      }
+    } else {
+      existing.employeeId = undefined;
+      existing.subjects = [];
+      existing.assignedCohorts = [];
+      if (rollNumber !== undefined) existing.rollNumber = String(rollNumber).trim() || undefined;
+      if (assignedMentor !== undefined) existing.assignedMentor = assignedMentor || null;
+    }
+
+    if (isActive !== undefined) {
+      if (isActive === true && !existing.isActive) {
+        existing.lastActiveAt = new Date();
+      }
+      existing.isActive = Boolean(isActive);
+    }
+
+    await existing.save();
+
+    const populated = await User.findById(existing._id)
+      .select('-password')
+      .populate('assignedMentor', 'name email department subjects');
+
+    res.json({ user: sanitizeUserResponse(populated) });
   } catch (err) {
     next(err);
   }
@@ -154,9 +248,25 @@ async function toggleUserActive(req, res, next) {
     if (user._id.toString() === req.user._id.toString()) {
       return res.status(400).json({ message: 'You cannot deactivate your own admin account.' });
     }
+
+    const expectedWord = user.isActive ? 'deactivate' : 'activate';
+    const confirmText = req.body?.confirmText;
+    if (confirmText !== undefined && String(confirmText).trim().toLowerCase() !== expectedWord) {
+      return res.status(400).json({
+        message: `Confirmation failed. Please type "${expectedWord}" to proceed.`,
+      });
+    }
+
     user.isActive = !user.isActive;
+    if (user.isActive) {
+      user.lastActiveAt = new Date();
+    }
     await user.save();
-    res.json({ user });
+
+    const populated = await User.findById(user._id)
+      .select('-password')
+      .populate('assignedMentor', 'name email department subjects');
+    res.json({ user: sanitizeUserResponse(populated) });
   } catch (err) {
     next(err);
   }
@@ -224,16 +334,21 @@ async function bulkUploadCsv(req, res, next) {
       }
 
       try {
+        const isStudent = role === 'Student';
         const user = await User.create({
           name,
           email,
-          password: row.password || 'Portal@123',
+          password: (row.password || 'Portal@123').trim(),
           role,
           department,
-          rollNumber: row.rollNumber || undefined,
-          employeeId: row.employeeId || undefined,
+          rollNumber: isStudent ? (row.rollNumber || undefined) : undefined,
+          employeeId: !isStudent ? (row.employeeId || undefined) : undefined,
           batch: row.batch || '2026-A',
           designation: row.designation || (role === 'Staff' ? 'Assistant Professor' : 'Student'),
+          subjects: role === 'Staff' ? parseStringList(row.subjects) : [],
+          assignedCohorts: role === 'Staff' ? parseStringList(row.assignedCohorts) : [],
+          assignedMentor: null,
+          lastActiveAt: new Date(),
           avatarColor: AVATAR_COLORS[i % AVATAR_COLORS.length],
         });
         createdCount++;
@@ -264,7 +379,7 @@ async function mapMentorToStudents(req, res, next) {
       return res.status(404).json({ message: 'Active Staff mentor not found.' });
     }
 
-    let filter = { role: 'Student' };
+    const filter = { role: 'Student' };
     if (Array.isArray(studentIds) && studentIds.length > 0) {
       filter._id = { $in: studentIds };
     } else if (department || batch) {

@@ -44,7 +44,16 @@ async function listTasks(req, res, next) {
     if (mode && mode !== 'All') filter.mode = mode;
     if (department && department !== 'All') filter.department = department;
 
-    if (req.user.role === 'Student') {
+    if (req.user.role === 'Staff') {
+      // Strict isolation: Teacher sees ONLY tasks they created, review, or linked to groups they guide
+      const myGroups = await Group.find({ mentor: req.user._id }).select('_id');
+      const myGroupIds = myGroups.map((g) => g._id);
+      filter.$or = [
+        { createdBy: req.user._id },
+        { assignedStaff: req.user._id },
+        { assignedGroups: { $in: myGroupIds } },
+      ];
+    } else if (req.user.role === 'Student') {
       const studentGroups = await Group.find({ members: req.user._id }).select('_id');
       const groupIds = studentGroups.map((g) => g._id);
 
@@ -126,11 +135,19 @@ async function createTask(req, res, next) {
         }
         groupList = [myGroup._id];
       }
+      if (mode === 'Group' && groupList.length > 0 && !assignedStaff) {
+        const grp = await Group.findById(groupList[0]).select('mentor');
+        if (grp?.mentor) req.body.assignedStaff = grp.mentor;
+      }
     }
 
     const pathType = isStaffOrAdmin ? 'Staff-Assigned' : 'Student-Proposed';
     const proposalStatus = isStaffOrAdmin ? 'Active' : 'Pending Review';
-    const reviewerId = isStaffOrAdmin ? req.user._id : assignedStaff || req.user.assignedMentor || null;
+    let reviewerId = isStaffOrAdmin ? req.user._id : assignedStaff || req.user.assignedMentor || null;
+    if (!isStaffOrAdmin && mode === 'Group' && groupList.length > 0 && !assignedStaff) {
+      const grp = await Group.findById(groupList[0]).select('mentor');
+      if (grp?.mentor) reviewerId = grp.mentor;
+    }
 
     const task = await Task.create({
       title,

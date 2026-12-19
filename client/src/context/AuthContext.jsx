@@ -41,6 +41,9 @@ export function AuthProvider({ children }) {
   }
 
   function logout() {
+    if (localStorage.getItem('spd_token')) {
+      api.post('/auth/logout', {}).catch(() => {});
+    }
     localStorage.removeItem('spd_token');
     setUser(null);
   }
