@@ -272,9 +272,8 @@ All backend/frontend code, unit tests (`server/tests/timelineService.test.js`), 
 
 - **In-Memory Pagination Scalability:** `GET /api/student/timeline` currently fetches all privacy-scoped assessments, submissions, and meetings for the authenticated student, normalizes and sorts them in memory (`timelineService.buildTimeline`), and then applies cursor pagination. Database-level cross-collection cursor pagination is not yet implemented.
 - **No Deep-Link Entity Routes for Submissions/Meetings:** Submission and Meeting timeline cards navigate to `/submissions` and `/meetings` respectively because dedicated `/submissions/:id` and `/meetings/:id` routes do not currently exist.
-- **Date Grouping vs. Card Label:** Cards display `deadline || activityAt`, whereas date group headers group by `activityAt` (so an upcoming task created today with a future deadline groups under today's date).
 - **Automated Test Scope:** Automated tests currently cover `server/services/timelineService.test.js` (27 unit tests). Controller/MongoDB integration tests and frontend component tests are not yet automated.
-- **Mobile Topbar Wrapping:** At narrow mobile widths (`390px`), long topbar subtitles in `AppShell` can wrap within the fixed-height `.topbar` container.
+- **Demo Account Coverage:** The seeded `student@portal.edu` account currently has `0` enrolled classrooms in the configured database, so live Assessment and Overdue cards were verified via unit tests rather than populated Assessment records.
 
 ---
 
@@ -283,5 +282,3 @@ All backend/frontend code, unit tests (`server/tests/timelineService.test.js`), 
 - Replace in-memory aggregation pagination with bounded/windowed database queries or indexed timeline projections if student record volume grows significantly.
 - Add query-param/entity highlighting for `/submissions?taskId=...` and `/meetings?meetingId=...` so cards open directly to the selected record.
 - Add automated Supertest + MongoDB integration tests for `/api/student/timeline` and RBAC across all routes, plus frontend unit/E2E tests.
-- Group `Upcoming` and `Overdue` items by `deadline` (falling back to `activityAt` for `Completed`/`Past`/`Cancelled`) if user testing prefers deadline-date headings.
-- Make `.topbar` `min-height: var(--header-height)` on small viewports to prevent subtitle wrapping overlap.

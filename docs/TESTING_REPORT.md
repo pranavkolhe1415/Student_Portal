@@ -47,12 +47,12 @@ npm --prefix client run build
 # Runs: vite build
 ```
 
-**Result:** **Passed** (`built in 8.47s`).
+**Result:** **Passed** (`built in 8.84s`).
 - Modules transformed: `2006`
 - Output artifacts generated:
   - `dist/index.html` (`0.80 kB`)
-  - `dist/assets/index-B8dwAfAs.css` (`21.64 kB`)
-  - `dist/assets/index-DLSXoB1x.js` (`627.64 kB`)
+  - `dist/assets/index-Ca9yYgSc.css` (`21.69 kB`)
+  - `dist/assets/index-BVC20Ei2.js` (`627.78 kB`)
 - Note: Vite emitted its standard chunk-size informational notice (`> 500 kB` minified bundle).
 
 ---
@@ -85,7 +85,8 @@ Verified via automated browser inspection against `http://localhost:5174/`:
 - **Student Sidebar Order:** Verified `My Activity` renders immediately after `To-Do` (`Overview`, `Enrolled Classrooms`, `To-Do`, `My Activity`, `Project Groups`, `Problem Statements`, `Submissions & Grades`, `Meetings & MOM`).
 - **Admin & Staff Isolation:** Verified `My Activity` does **not** appear in Admin or Staff sidebars, and navigating directly to `/my-activity` as Admin or Staff redirects to `/`.
 - **My Activity Filters & Cards:** Verified `All` (4), `Upcoming` (1), `Overdue` (0 — empty state `"No activities found"`), `Completed` (3), and type selector (`Submission` 3, `Meeting` 1, `Assessment` 0), date headings, status pills, and `Open` link navigation (`/submissions` and back).
-- **Responsive Check (`390x844`):** Verified `0` horizontal overflow (`html`/`body`/`main` widths `<= 390px`, cards `351.33px`). Observed minor vertical wrapping of the long `.topbar__subtitle` inside the fixed `64px` `.topbar` at `390px` width.
+- **Responsive Check (`390x844`):** Verified `0` horizontal overflow (`html`/`body`/`main` widths `<= 390px`, cards `~351.3px`) and `18px` vertical clearance between `.topbar` (`y=181.81px`) and the `My Activity` heading (`y=199.81px`) after updating mobile `.topbar` height to `auto`.
+- **UI Defect Fixes Re-Verified:** Confirmed `Upcoming` `StatusPill` renders with `status-pill--indigo`, and date group headers match each card's displayed date (`Saturday, January 2, 2027` → `Due date: Jan 2, 2027, 7:52 PM`; `Friday, December 18, 2026` → `Activity date: Dec 18, 2026, 7:52 PM`).
 
 ---
 

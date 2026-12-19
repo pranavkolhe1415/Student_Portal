@@ -13,7 +13,7 @@
 ### Gaps & Checklist Before Public Production Deployment
 1. **Replace Placeholder Secrets:** `docker-compose.yml` sets `JWT_SECRET: change_this_production_secret`, and `server/middleware/auth.js` + `server/socket.js` carry development fallback strings. Production must inject a strong `JWT_SECRET` via environment variables / secret manager.
 2. **Add `/socket.io/` Proxy in `client/nginx.conf`:** `client/nginx.conf` currently proxies `/api/` and `/uploads/` to `http://server:5000`, whereas Socket.IO real-time messaging/notifications also require WebSocket proxying for `/socket.io/`.
-3. **Disable Auto-Seeding of Demo Accounts in Production:** `server/server.js` automatically runs `seedDatabase()` when `User.countDocuments() === 0`, creating demo accounts with `Password@123`. Production deployments should initialize an admin account securely instead of seeding demo credentials.
+3. **Disable Auto-Seeding of Demo Accounts in Production:** `server/server.js` automatically runs `seedDatabase()` when `User.countDocuments() === 0`, creating seeded demo accounts for local development. Production deployments should initialize an admin account securely instead of seeding demo credentials.
 4. **Configure Persistent Object Storage:** `STORAGE_PROVIDER=local` writes uploads to local disk (`server_uploads` volume). Multi-instance cloud deployments should configure `STORAGE_PROVIDER=s3` with `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`.
 5. **Set Explicit `CLIENT_URL` CORS Origin:** Configure `CLIENT_URL` to your exact HTTPS frontend domain (e.g., `https://portal.example.com`).
 

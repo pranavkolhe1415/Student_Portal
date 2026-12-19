@@ -7,6 +7,7 @@ const TONE_MAP = {
   Completed: 'emerald',
   Active: 'indigo',
   Scheduled: 'indigo',
+  Upcoming: 'indigo',
   Rescheduled: 'sky',
   'Pending Verification': 'amber',
   'Pending Review': 'amber',
@@ -22,6 +23,7 @@ const TONE_MAP = {
   'Unexcused / Pending': 'rose',
   Overdue: 'rose',
   Cancelled: 'slate',
+  Past: 'slate',
   Draft: 'slate',
   Inactive: 'slate',
 };

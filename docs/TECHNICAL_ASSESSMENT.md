@@ -134,9 +134,9 @@ Full details and exact command outputs are recorded in [TESTING_REPORT.md](TESTI
 
 1. **In-Memory Pagination Scalability Limitation:** `getStudentTimeline` fetches all privacy-scoped assessments, submissions, and meetings for the student, normalizes and sorts them in memory inside `timelineService.buildTimeline`, and slices the requested page afterward rather than performing database-level pagination. For students with very large historical datasets, latency and memory usage grow linearly with total records.
 2. **Coarse Deep Links for Submissions & Meetings:** Clicking `Open` on Submission or Meeting cards navigates to `/submissions` or `/meetings` rather than scrolling to or highlighting a specific item.
-3. **StatusPill Tone Mapping:** `client/src/components/common/StatusPill.jsx` does not define explicit color entries for `Upcoming` or `Past`, so those pills render with the default `slate` style (while displaying clear text labels).
-4. **Date Grouping vs. Card Timestamp:** `MyActivityPage.jsx` groups cards by `item.activityAt` while cards display `item.deadline || item.activityAt`.
-5. **Mobile Topbar Height:** At `390px` viewport width, long page subtitles in `AppShell` wrap inside the fixed `64px` `.topbar`, causing minor vertical overlap with the page heading (no horizontal overflow occurs).
+3. **Database Coverage of All Activity Types in Demo Account:** The seeded `student@portal.edu` account currently has `0` enrolled classrooms in the configured database, so live Assessment and Overdue card rendering was verified via unit tests rather than populated Assessment records.
+
+*(Verified UI defects resolved in this branch: `StatusPill.jsx` now maps `Upcoming` to `indigo` and `Past` to `slate`; `MyActivityPage.jsx` uses a shared `getDisplayDate(item)` helper so date group headers and card dates always match; and `layout.css` allows `.topbar` to expand cleanly on narrow mobile viewports.)*
 
 ---
 
@@ -144,5 +144,4 @@ Full details and exact command outputs are recorded in [TESTING_REPORT.md](TESTI
 
 - Move cross-collection filtering/pagination closer to MongoDB (e.g., indexed projections or bounded time-window queries) if per-student activity counts scale substantially.
 - Add query-parameter selection support on `/submissions` and `/meetings` for direct card highlighting.
-- Add `Upcoming: 'indigo'` to `StatusPill.jsx` and change `.topbar` height on mobile to `min-height` in `layout.css`.
 - Add automated Supertest + MongoDB integration tests for `/api/student/timeline` and React Testing Library / Playwright E2E coverage.

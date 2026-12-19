@@ -8,9 +8,9 @@ Execution results below reflect checks actually run on **December 20, 2026** aga
 
 | ID | Scenario | Steps / Request | Expected Result | Actual Execution Result | Status |
 |---|---|---|---|---|---|
-| **TC-AUTH-01** | Student login via `/login` | Submit `student@portal.edu` / `Password@123` | Redirect to `/`, JWT stored, Student workspace & badge shown | Logged in as Aarav Sharma (`Student • CS2601`), redirected to `/` | **Passed** |
-| **TC-AUTH-02** | Admin login via `/login` | Submit `admin@portal.edu` / `Password@123` | Redirect to `/`, Admin workspace & badge shown | Logged in as Dr. Eleanor Vance (`Admin • ADM-001`), redirected to `/` | **Passed** |
-| **TC-AUTH-03** | Staff login via `/login` | Submit `julian.mercer@portal.edu` / `Password@123` | Redirect to `/`, Staff workspace shown | Logged in as Prof. Julian Mercer (`Staff`), redirected to `/` | **Passed** |
+| **TC-AUTH-01** | Student login via `/login` | Sign in using the seeded Student demo account (`student@portal.edu`) | Redirect to `/`, JWT stored, Student workspace & badge shown | Logged in as Aarav Sharma (`Student • CS2601`), redirected to `/` | **Passed** |
+| **TC-AUTH-02** | Admin login via `/login` | Sign in using the seeded Admin demo account (`admin@portal.edu`) | Redirect to `/`, Admin workspace & badge shown | Logged in as Dr. Eleanor Vance (`Admin • ADM-001`), redirected to `/` | **Passed** |
+| **TC-AUTH-03** | Staff login via `/login` | Sign in using the seeded Staff demo account (`julian.mercer@portal.edu`) | Redirect to `/`, Staff workspace shown | Logged in as Prof. Julian Mercer (`Staff`), redirected to `/` | **Passed** |
 | **TC-AUTH-04** | Invalid credentials | `POST /api/auth/login` with wrong password | `401 Unauthorized` | Not executed in this session | **Not Tested** |
 | **TC-AUTH-05** | Unauthenticated `/my-activity` route | Open `/my-activity` while signed out | Redirect to `/login` | — | **Not Tested** |
 | **TC-AUTH-06** | Admin accessing `/my-activity` | Sign in as Admin, navigate directly to `/my-activity` | Redirected to `/`; `My Activity` absent from sidebar | Redirected to `http://localhost:5174/`; sidebar contained only Admin items | **Passed** |

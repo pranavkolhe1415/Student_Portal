@@ -1,64 +1,51 @@
 # AI Development Experience — Code0
 
-This log documents how **Code0** was used during discovery, prioritization, requirements definition, and technical specification for the **Student Portal** assessment, clearly distinguishing AI-assisted analysis from independent engineering verification, implementation, and testing.
+This log documents **4 genuine Code0-assisted activities** during discovery, prioritization, requirements definition, and technical specification for **Student Portal**, clearly separating AI assistance from independent engineering inspection, implementation, testing, and defect resolution.
 
-> **Verification Note:** Evidence below is drawn directly from repository and workspace artifacts (`01-Product-Discovery/`, `02-Product-Prioritization/`, `03-Product-Requirements/`, `04-UX-Design/`, `05-Technical-Feasibility/`). Where exact original verbatim prompt transcripts were not archived, the documented task objective is summarized and marked `[Prompt wording reconstructed from artifact — pending confirmation]`. Any earlier Code0 exploration of external repositories (such as Excalidraw) has no artifact in this workspace and is therefore marked `[Pending confirmation — external to this repository]`.
+> **Verification Note:** Evidence is drawn directly from workspace artifacts (`01-Product-Discovery/`, `02-Product-Prioritization/`, `03-Product-Requirements/`, `04-UX-Design/`, `05-Technical-Feasibility/`). Because exact verbatim prompt transcripts were not archived, task descriptions below are labeled as `[Retrospective summary — exact prompt transcript not archived]`. Any earlier Code0 exploration of external repositories (such as Excalidraw) has no artifact in this repository and is marked `[Pending confirmation — external to this repository]`.
 
 ---
 
 ## Activity 1: Repository Discovery & Architecture Mapping
 
-- **Objective:** Understand the existing `pranavkolhe1415/Student_Portal` MERN codebase, user roles, routes, middleware, and Mongoose data relationships before proposing changes.
-- **Prompt / Task Given to Code0:** Perform a read-only repository analysis of `Student_Portal` to document product purpose, Admin/Staff/Student workflows, frontend routes, Express API modules, Mongoose schemas, and improvement opportunities. `[Prompt wording reconstructed from 01-Product-Discovery/Student-Portal-Product-Discovery.md]`
-- **What Code0 Helped Identify or Produce:**
-  - Produced the initial architecture map in `01-Product-Discovery/Student-Portal-Product-Discovery.md`, identifying 10 backend route modules, `server/middleware/auth.js` JWT/RBAC and inactivity rules, 11 Mongoose models, and 10 product improvement opportunities (including the absence of automated tests in `package.json`, fragmented student activity tracking, and security/seed configuration risks).
-- **What I Independently Inspected or Verified:**
-  - Directly inspected `server/server.js`, `server/middleware/auth.js`, `server/config/db.js`, `server/routes/*.js`, and `client/src/App.jsx`.
-  - Confirmed an important discrepancy during documentation review: while `.env.example` and the older `README.md` referenced `USE_MEMORY_DB` / `mongodb-memory-server`, `server/config/db.js` actually connects directly to an external MongoDB URI (`MONGO_URI`).
-- **Final Outcome:** Established an accurate, file-and-line-referenced baseline of the existing application without modifying any source files during discovery.
+- **Development Problem:** Needed an accurate map of the existing `Student_Portal` MERN codebase—roles, routes, auth middleware, and Mongoose models—before designing a new student feature.
+- **How Code0 Was Used:** `[Retrospective summary — exact prompt transcript not archived]` Used Code0 in read-only analysis mode across `Student_Portal` to catalog frontend pages, Express routers, middleware, schemas, and potential gaps.
+- **Useful Output or Suggestion:** Generated `01-Product-Discovery/Student-Portal-Product-Discovery.md` identifying 10 backend route modules, `server/middleware/auth.js` JWT/inactivity logic, 11 Mongoose models, and 10 improvement areas (including missing automated tests and fragmented student activity views).
+- **What I Independently Inspected, Tested, or Corrected:** Directly read `server/server.js`, `server/middleware/auth.js`, `server/config/db.js`, `server/routes/*.js`, and `client/src/App.jsx`. Caught and corrected a documentation mismatch where the prior README claimed `mongodb-memory-server` / `USE_MEMORY_DB=true` support even though `server/config/db.js` actually connects directly via `MONGO_URI`.
+- **Final Outcome:** Established a verified, file-and-line-referenced baseline without altering existing functionality.
 
 ---
 
-## Activity 2: Product Prioritization & Feature Specification (PRD)
+## Activity 2: Product Prioritization & MVP Scoping (PRD)
 
-- **Objective:** Prioritize discovered opportunities and define clear MVP boundaries for a Student-only unified activity feature.
-- **Prompt / Task Given to Code0:** Evaluate the 10 improvement opportunities using an Impact vs. Effort lens and draft a Product Requirements Document (PRD) and UX flow for the **Unified Student Activity Timeline**. `[Prompt wording reconstructed from 02-Product-Prioritization/Product-Improvement-Backlog.md and 03-Product-Requirements/Unified-Student-Activity-Timeline-PRD.md]`
-- **What Code0 Helped Identify or Produce:**
-  - Structured the 10-item backlog (`F01`–`F10`) in `02-Product-Prioritization/Product-Improvement-Backlog.md`, selecting **Unified Student Activity Timeline** as Proposal 1.
-  - Drafted `03-Product-Requirements/Unified-Student-Activity-Timeline-PRD.md` covering FR-01 through FR-08 (auth, aggregation, normalized schema, sorting, filtering, navigation, loading/error states, pagination), explicit non-goals, and risk mitigations.
-- **What I Independently Inspected or Verified:**
-  - Scoped down the broader PRD wishlist (which initially mentioned tasks, notifications, and announcements) into a verifiable, tight MVP focused strictly on **Assessments**, **Project Submissions**, and **Meetings** with zero new database models.
-- **Final Outcome:** Produced a focused MVP specification aligned with existing portal constraints and assessment scope.
+- **Development Problem:** Needed to select one high-value student improvement from the 10 discovered opportunities and define strict MVP boundaries.
+- **How Code0 Was Used:** `[Retrospective summary — exact prompt transcript not archived]` Used Code0 to structure an Impact vs. Effort prioritization backlog and draft the initial Product Requirements Document (`02-Product-Prioritization/Product-Improvement-Backlog.md`, `03-Product-Requirements/Unified-Student-Activity-Timeline-PRD.md`).
+- **Useful Output or Suggestion:** Prioritized the **Unified Student Activity Timeline** (`F01`), framed functional/non-functional requirements (`FR-01`–`FR-08`), and surfaced edge cases (duplicate entries, late submissions, missing deadlines, and broken links).
+- **What I Independently Inspected, Tested, or Corrected:** Narrowed the initial PRD scope (which originally included tasks, notifications, and announcements) to an implementable, verifiable MVP covering **Assessments**, **Project Submissions**, and **Meetings (`STAFF_STUDENT`)** with zero new database models.
+- **Final Outcome:** Locked a clean, realistic MVP scope before engineering began.
 
 ---
 
 ## Activity 3: Schema, Privacy & Access-Control Feasibility Review
 
-- **Objective:** Ensure the proposed `GET /api/student/timeline` aggregation endpoint could not leak private student data, instructor comments, or restricted meeting minutes.
-- **Prompt / Task Given to Code0:** Inspect the Assessment, AssessmentSubmission, Submission, Task, Group, Classroom, and Meeting schemas and existing controllers to define student-scoping queries, field exclusions, and valid frontend deep links. `[Prompt wording reconstructed from 05-Technical-Feasibility/Final-Technical-Specification.md]`
-- **What Code0 Helped Identify or Produce:**
-  - Documented exact scoping predicates (`Classroom.enrolledStudents`, `Group.members`, `Meeting.meetingType === 'STAFF_STUDENT'` + `attendees.user`) and a whitelist/exclusion list in `05-Technical-Feasibility/Final-Technical-Specification.md` (Sections F & G).
-  - Flagged that `/submissions/:id` and `/meetings/:id` routes do not exist in `client/src/App.jsx`, whereas `/assessments/:assessmentId` does exist and checks enrollment.
-- **What I Independently Inspected or Verified:**
-  - Verified `server/controllers/studentController.js` `.select()` projections and `.populate()` clauses against `Assessment.js`, `AssessmentSubmission.js`, `Submission.js`, `Meeting.js`, and `client/src/App.jsx` routes.
-  - Confirmed that `privateComments`, `classComments`, `files`, `marks`, `feedback`, `attendees`, `rescheduleRequests`, and `mom.summary` are excluded from the timeline response.
-- **Final Outcome:** Prevented cross-student data exposure and broken deep links before code integration.
+- **Development Problem:** Aggregating multiple Mongoose collections onto one student endpoint risked leaking instructor-only comments, other students' grades/submissions, or unlocked/private meeting minutes.
+- **How Code0 Was Used:** `[Retrospective summary — exact prompt transcript not archived]` Used Code0 to inspect the Assessment, AssessmentSubmission, Submission, Task, Group, Classroom, and Meeting schemas and existing controllers (`classroomController.js`, `submissionController.js`, `meetingController.js`).
+- **Useful Output or Suggestion:** Documented student-scoping predicates (`Classroom.enrolledStudents`, `Group.members`, `Meeting.attendees.user` + `meetingType: 'STAFF_STUDENT'`), a field-exclusion checklist, and valid existing frontend destinations (`/assessments/:assessmentId`, `/submissions`, `/meetings`) in `05-Technical-Feasibility/Final-Technical-Specification.md`.
+- **What I Independently Inspected, Tested, or Corrected:** Verified `.select()` projections in `server/controllers/studentController.js`, tested `401` (unauthenticated) and `403` (Admin/Staff) responses against the live API, and inspected returned JSON payloads to confirm no comments, files, marks, feedback, or attendee lists are exposed.
+- **Final Outcome:** Verified strict student isolation and zero broken navigation links.
 
 ---
 
-## Activity 4: Implementation Blueprint & Status-Rule Specification for My Activity
+## Activity 4: Status Rules, Cursor Design & Implementation Blueprint
 
-- **Objective:** Finalize deterministic status rules, cursor format, and exact backend/frontend file targets prior to implementation.
-- **Prompt / Task Given to Code0:** Prepare a technical specification for **My Activity** covering status calculation rules for Assessments, Submissions, and Meetings, API contract, pagination cursor structure, and proposed file changes. `[Prompt wording reconstructed from 05-Technical-Feasibility/Final-Technical-Specification.md]`
-- **What Code0 Helped Identify or Produce:**
-  - Specified the core status mapping rules (including keeping `Turned In`/`Graded` assessments and `Late Submitted`/`Evaluated` submissions as `Completed`, and mapping past non-completed meetings to `Past` rather than `Overdue`), UI state requirements, and target files (`studentRoutes.js`, `studentController.js`, `App.jsx`, `AppShell.jsx`, `MyActivityPage.jsx`).
-- **What I Independently Implemented, Tested & Verified:**
-  - The actual implementation in commit `2a5fda2` (`timelineService.js`, `studentController.js`, `studentRoutes.js`, `MyActivityPage.jsx`, `AppShell.jsx`, `App.jsx`, and `tests/timelineService.test.js`) refined the design—for example, using a bucketed `{ bucket, sortValue, uniqueKey }` cursor in `timelineService.js` and adding 27 automated unit tests under `node --test`.
-  - Independently executed `npm test` (27/27 pass), `node --check` syntax validation, `vite build`, live API RBAC/filter/pagination checks against MongoDB, and live browser UI/console verification.
-- **Final Outcome:** Clear separation between AI-assisted technical specification and developer-owned implementation, testing, and verification.
+- **Development Problem:** Assessments, project submissions, and meetings follow different domain lifecycles and needed consistent normalization, sorting, and duplicate-free pagination.
+- **How Code0 Was Used:** `[Retrospective summary — exact prompt transcript not archived]` Used Code0 to synthesize the status-mapping rules (such as keeping `Turned In`/`Graded` assessments and `Late Submitted` submissions as `Completed`, and mapping past scheduled meetings to `Past` rather than `Overdue`) and propose the file list in `05-Technical-Feasibility/Final-Technical-Specification.md`.
+- **Useful Output or Suggestion:** Provided the normalized item schema, status-transition matrix, UI state expectations, and target file breakdown (`studentRoutes.js`, `studentController.js`, `App.jsx`, `AppShell.jsx`, `MyActivityPage.jsx`).
+- **What I Independently Inspected, Tested, or Corrected:** Refined the implementation in `timelineService.js` (bucketed `{ bucket, sortValue, uniqueKey }` Base64URL cursor) and `tests/timelineService.test.js` (27 `node --test` unit tests). During final QA, I also identified and fixed three real UI defects: adding `Upcoming`/`Past` styling to `StatusPill.jsx`, aligning date group headers and card dates in `MyActivityPage.jsx` via `getDisplayDate(item)`, and fixing mobile `.topbar` subtitle wrapping in `layout.css`.
+- **Final Outcome:** Delivered a tested, verified feature with honest separation between Code0-assisted planning and developer-executed engineering and QA.
 
 ---
 
-## External / Unverified Activity Record
+## External / Unverified Reference
 
-- **Excalidraw Repository Exploration:** `[Pending confirmation — external to this repository]` No Excalidraw files, notes, or analysis logs are stored inside this repository, so details of that earlier exploratory session are intentionally not fabricated here.
+- **Excalidraw Repository Exploration:** `[Pending confirmation — external to this repository]` No Excalidraw files or logs exist in this repository, so details from that earlier external exercise are not claimed here.

@@ -427,7 +427,9 @@
     padding: 18px 16px 36px;
   }
   .topbar {
-    padding: 0 16px;
+    height: auto;
+    min-height: var(--header-height);
+    padding: 10px 16px;
   }
   .grid-2,
   .grid-3,

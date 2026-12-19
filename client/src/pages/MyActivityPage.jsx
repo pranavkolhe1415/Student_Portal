@@ -81,6 +81,16 @@ function getDateGroup(value) {
   });
 }
 
+function getDisplayDate(item) {
+  if (item.type === 'Meeting') {
+    return item.deadline || item.activityAt;
+  }
+
+  return item.status === 'Completed'
+    ? item.activityAt
+    : item.deadline || item.activityAt;
+}
+
 function getDateLabel(item) {
   if (item.type === 'Meeting') {
     return 'Scheduled';
@@ -182,7 +192,7 @@ function ActivityCard({ item }) {
             <Clock3 size={13} />
             <span>
               {getDateLabel(item)}: {formatDate(
-                item.deadline || item.activityAt
+                getDisplayDate(item)
               )}
             </span>
           </div>
@@ -270,7 +280,7 @@ export function MyActivityPage() {
 
   const groupedItems = items.reduce((groups, item) => {
     const groupName = getDateGroup(
-      item.activityAt
+      getDisplayDate(item)
     );
 
     if (!groups[groupName]) {
