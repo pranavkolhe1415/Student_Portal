@@ -135,7 +135,7 @@ Student_Portal/
 `server/config/db.js` connects to MongoDB via `mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/student_portal')` across **11 Mongoose models**:
 `User`, `Classroom`, `Assessment`, `AssessmentSubmission`, `Group`, `Task`, `Submission`, `Meeting`, `MessageThread`, `Message`, and `Notification`.
 
-On startup, `server/server.js` checks `User.countDocuments()` and runs `seedDatabase({ clearExisting: false })` only if the `users` collection is empty. Note: although `.env.example` documents `USE_MEMORY_DB`, `server/config/db.js` currently connects directly to an external MongoDB instance (`MONGO_URI`) and does not include `mongodb-memory-server`.
+On startup, `server/server.js` checks `User.countDocuments()` and runs `seedDatabase({ clearExisting: false })` only if the `users` collection is empty. Connect an external local `mongod` instance or MongoDB Atlas cluster via `MONGO_URI`.
 
 ---
 
@@ -259,9 +259,9 @@ Genuine screenshots captured from the running local application (`http://localho
 
 **Code0** was used selectively in read-only exploration, specification, and feasibility analysis phases rather than autonomous code generation:
 
-1. **Repository Discovery & Architecture Mapping:** Mapped the MERN routes, RBAC middleware, 11 Mongoose schemas, and frontend pages (`01-Product-Discovery/Student-Portal-Product-Discovery.md`).
-2. **Product Opportunity & PRD Scoping:** Helped prioritize the Unified Student Activity Timeline among 10 improvement areas and draft functional/non-functional requirements (`02-Product-Prioritization/Product-Improvement-Backlog.md`, `03-Product-Requirements/Unified-Student-Activity-Timeline-PRD.md`).
-3. **Schema & Privacy Constraint Review:** Verified student-scoping rules, field exclusions, and valid existing deep-link destinations (`05-Technical-Feasibility/Final-Technical-Specification.md`).
+1. **Repository Discovery & Architecture Mapping:** Mapped the MERN routes, RBAC middleware, 11 Mongoose schemas, and frontend pages ([01-Product-Discovery/Student-Portal-Product-Discovery.md](https://github.com/pranavkolhe1415/frigga-software-developer-intern-challenge/blob/main/01-Product-Discovery/Student-Portal-Product-Discovery.md)).
+2. **Product Opportunity & MVP Scoping:** Helped prioritize the Unified Student Activity Timeline among 10 improvement areas ([02-Product-Prioritization/Product-Improvement-Backlog.md](https://github.com/pranavkolhe1415/frigga-software-developer-intern-challenge/blob/main/02-Product-Prioritization/Product-Improvement-Backlog.md)) and narrow the MVP to Assessments, Project Submissions, and Meetings.
+3. **Schema & Privacy Constraint Review:** Verified student-scoping rules, field exclusions, and valid existing deep-link destinations before implementation (documented in [docs/TECHNICAL_ASSESSMENT.md](docs/TECHNICAL_ASSESSMENT.md)).
 4. **Implementation Blueprint:** Produced the normalized item contract, status-mapping matrix, and cursor design used as reference for implementing `timelineService.js`, `studentController.js`, and `MyActivityPage.jsx`.
 
 All backend/frontend code, unit tests (`server/tests/timelineService.test.js`), build/runtime checks, and documentation verification were independently authored, executed, and validated. See [docs/CODE0_DEVELOPMENT_LOG.md](docs/CODE0_DEVELOPMENT_LOG.md) for the full structured log.
