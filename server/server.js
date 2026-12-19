@@ -22,7 +22,7 @@ const meetingRoutes = require('./routes/meetingRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const messageRoutes = require('./routes/messageRoutes');
 const classroomRoutes = require('./routes/classroomRoutes');
-
+const studentRoutes = require('./routes/studentRoutes');
 const app = express();
 
 app.use(
@@ -71,7 +71,7 @@ app.use('/api/meetings', meetingRoutes);
 app.use('/api/notifications', notificationRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/classrooms', classroomRoutes);
-
+app.use('/api/student', studentRoutes);
 app.use(notFound);
 app.use(errorHandler);
 

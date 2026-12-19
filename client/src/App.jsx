@@ -1,9 +1,18 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+} from 'react-router-dom';
+
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
 import { SocketProvider } from './context/SocketContext';
+
 import { AppShell } from './components/layout/AppShell';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+
 import { LoginPage } from './pages/LoginPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { AdminUsersPage } from './pages/AdminUsersPage';
@@ -17,18 +26,35 @@ import { ClassroomPage } from './pages/ClassroomPage';
 import { ClassroomDetailPage } from './pages/ClassroomDetailPage';
 import { TodoPage } from './pages/TodoPage';
 import { AssessmentDetailPage } from './pages/AssessmentDetailPage';
+import { MyActivityPage } from './pages/MyActivityPage';
 
 function ProtectedRoute({ children, roles }) {
   const { user, loading } = useAuth();
+
   if (loading) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)' }}>
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: 'var(--text-muted)',
+        }}
+      >
         Loading workspace...
       </div>
     );
   }
-  if (!user) return <Navigate to="/login" replace />;
-  if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />;
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  if (roles && !roles.includes(user.role)) {
+    return <Navigate to="/" replace />;
+  }
+
   return <AppShell>{children}</AppShell>;
 }
 
@@ -40,7 +66,11 @@ export default function App() {
           <ErrorBoundary>
             <BrowserRouter>
               <Routes>
-                <Route path="/login" element={<LoginPage />} />
+                <Route
+                  path="/login"
+                  element={<LoginPage />}
+                />
+
                 <Route
                   path="/"
                   element={
@@ -49,6 +79,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="/admin/users"
                   element={
@@ -57,6 +88,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="/messages"
                   element={
@@ -65,6 +97,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="/classroom"
                   element={
@@ -73,6 +106,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="/classroom/:id"
                   element={
@@ -81,6 +115,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="/todo"
                   element={
@@ -89,6 +124,16 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
+                <Route
+                  path="/my-activity"
+                  element={
+                    <ProtectedRoute roles={['Student']}>
+                      <MyActivityPage />
+                    </ProtectedRoute>
+                  }
+                />
+
                 <Route
                   path="/assessments/:assessmentId"
                   element={
@@ -97,6 +142,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="/groups"
                   element={
@@ -105,6 +151,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="/groups/:id"
                   element={
@@ -113,6 +160,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="/tasks"
                   element={
@@ -121,6 +169,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="/submissions"
                   element={
@@ -129,6 +178,7 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
+
                 <Route
                   path="/meetings"
                   element={
@@ -137,7 +187,11 @@ export default function App() {
                     </ProtectedRoute>
                   }
                 />
-                <Route path="*" element={<Navigate to="/" replace />} />
+
+                <Route
+                  path="*"
+                  element={<Navigate to="/" replace />}
+                />
               </Routes>
             </BrowserRouter>
           </ErrorBoundary>
